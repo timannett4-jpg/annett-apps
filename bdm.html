@@ -231,6 +231,8 @@ textarea{min-height:70px;resize:vertical}
 .bsec li.ticked .bt{text-decoration:line-through;color:var(--faint)}
 .bsec li.ticked p{color:var(--faint)}
 .bsec .bnote{margin-top:6px;font-size:12.5px;color:var(--up,#2e7d4f);font-weight:600}
+.btel{display:inline-block;margin:4px 0 2px;padding:3px 10px;border-radius:999px;border:1px solid var(--faint);font-size:13px;font-weight:600;text-decoration:none;color:inherit}
+.brsn{margin:4px 0 0}
 .bsec li.hasbox{padding-left:66px}
 .bsec li.hasbox::before{left:0}
 .btick{position:absolute;left:30px;top:10px;width:24px;height:24px;border-radius:6px;border:1.6px solid var(--faint);background:var(--surface);cursor:pointer;padding:0;color:#fff;display:grid;place-items:center}
@@ -3962,10 +3964,10 @@ let briefs=[],bSlot="morning",bDate="";
 const BRIEF_HOSTS=/^https:\/\/([a-z0-9-]+\.)*(google\.com|slack\.com|monday\.com|claude\.ai|travelmoneyoz\.com|wise\.com)(\/|$)/i;
 const safeHref=h=>{h=String(h||"");return BRIEF_HOSTS.test(h)?h:""};
 let dticks={};
-function bItem(it){const h=safeHref(it.href);const t=esc(it.title||"");const id=it.id||"";const dt=id?dticks[id]:null;
+function bItem(it){const h=safeHref(it.href);const t=esc(it.title||"");const id=it.id||"";let dt=id?dticks[id]:null;if(dt&&dt.date&&bDate&&dt.date!==bDate)dt=null;
   const ticked=!!(it.ticked||dt);const note=(dt&&dt.note)||it.note||"";
   const box=id&&canWrite?`<button class="btick" data-tick="${esc(id)}" aria-pressed="${ticked}" ${it.ticked&&!dt?'disabled title="Ticked on the brief"':""} aria-label="${ticked?"Untick":"Tick off"}: ${t}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.2 3.2L15 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`:"";
-  return `<li class="${ticked?"ticked":""}${box?" hasbox":""}">${box}${h?`<a class="bt" href="${esc(h)}" target="_blank" rel="noopener">${t}</a>`:`<span class="bt">${t}</span>`}${it.text?`<p>${esc(it.text)}</p>`:""}${ticked?(dt&&canWrite?`<div class="bnote"><input type="text" data-note="${esc(id)}" value="${esc(note)}" placeholder="What happened? (optional, e.g. booked appraisal Tue 2pm)" maxlength="300" aria-label="Note"></div>`:`<div class="bnote">✓ Ticked${dt?"":" on the brief"}${note?": "+esc(note):""}</div>`):""}</li>`}
+  return `<li class="${ticked?"ticked":""}${box?" hasbox":""}">${box}${h?`<a class="bt" href="${esc(h)}" target="_blank" rel="noopener">${t}</a>`:`<span class="bt">${t}</span>`}${it.phone&&/^[0-9 +]{8,16}$/.test(String(it.phone))?`<a class="btel" href="tel:${esc(String(it.phone).replace(/ /g,""))}">Call ${esc(it.phone)}</a>`:""}${it.reason?`<p class="brsn"><b>Why:</b> ${esc(it.reason)}</p>`:""}${it.text?`<p>${esc(it.text)}</p>`:""}${ticked?(dt&&canWrite?`<div class="bnote"><input type="text" data-note="${esc(id)}" value="${esc(note)}" placeholder="What happened? (optional, e.g. booked appraisal Tue 2pm)" maxlength="300" aria-label="Note"></div>`:`<div class="bnote">✓ Ticked${dt?"":" on the brief"}${note?": "+esc(note):""}</div>`):""}</li>`}
 function bSection(s){const items=Array.isArray(s.items)?s.items:[];const paras=Array.isArray(s.paras)?s.paras:[];
   if(!items.length&&!paras.length)return"";const LIM=8,id="bs-"+String(s.key||s.title||"").replace(/[^a-z0-9]/gi,"");
   const list=items.length?`<ol id="${id}">${items.slice(0,LIM).map(i=>bItem(i)).join("")}</ol>${items.length>LIM?`<button class="bmore" data-more="${id}" data-n="${items.length-LIM}">Show ${items.length-LIM} more</button><ol hidden id="${id}-x" style="counter-reset:bi ${LIM}">${items.slice(LIM).map(i=>bItem(i)).join("")}</ol>`:""}`:"";
@@ -3997,7 +3999,7 @@ $("#briefBody").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matc
 $("#bDate").addEventListener("change",e=>{bDate=e.target.value;bSlot="morning";renderBriefs()});
 function findBriefItem(id){const b=briefs.find(x=>x.date===bDate&&x.slot===bSlot);for(const s of (b&&b.sections)||[])for(const i of s.items||[])if(i.id===id)return {item:i,b};return null}
 $("#briefBody").addEventListener("click",async e=>{const tb=e.target.closest("[data-tick]");if(tb&&!tb.disabled&&db&&canWrite){const id=tb.dataset.tick;const ref=db.collection("briefticks").doc(id);
-    try{if(dticks[id]){await ref.delete();toast("Unticked")}else{const f=findBriefItem(id);await ref.set({at:new Date().toISOString(),note:"",title:(f&&f.item.title)||"",date:bDate,slot:bSlot,by:"tim"});toast("Ticked · your deals update within the hour")}}catch{toast("Couldn't save the tick. Try again.")}return}
+    try{if(dticks[id]&&(!dticks[id].date||dticks[id].date===bDate)){await ref.delete();toast("Unticked")}else{const f=findBriefItem(id);await ref.set({at:new Date().toISOString(),note:"",title:(f&&f.item.title)||"",date:bDate,slot:bSlot,by:"tim"});toast("Ticked · your deals update within the hour")}}catch{toast("Couldn't save the tick. Try again.")}return}
   const m=e.target.closest("[data-more]");if(!m)return;const x=$("#"+m.dataset.more+"-x");if(x){x.hidden=!x.hidden;m.textContent=x.hidden?`Show ${m.dataset.n} more`:"Show fewer"}});
 
 function itemHtml(d,extra,btns){
