@@ -2739,6 +2739,7 @@ function rawCommDate(d){
 }
 function commDate(d){
   if(d.lost||d.noCommission||d.noCount) return ""; // noCommission: not paid to Tim (e.g. while away)
+  if(!d.signedDate) return ""; // Tim, 3 Dec: nothing counts as leased/settled/commission unless it was actually signed up
   if(paidBy()[d.id]) return ""; // house already paid on an earlier deal
   return countOn(d);
 }
