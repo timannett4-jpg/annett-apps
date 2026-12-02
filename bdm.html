@@ -233,6 +233,7 @@ textarea{min-height:70px;resize:vertical}
 .bsec .bnote{margin-top:6px;font-size:12.5px;color:var(--up,#2e7d4f);font-weight:600}
 .btel{display:inline-block;margin:4px 0 2px;padding:3px 10px;border-radius:999px;border:1px solid var(--faint);font-size:13px;font-weight:600;text-decoration:none;color:inherit}
 .brsn{margin:4px 0 0}
+.rhq h2{margin:0 0 4px}.rhrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
 .clnote{margin-top:6px;width:100%;max-width:420px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:inherit}
 .rdro{margin-top:4px}.rdro a{font-weight:600}
 .cbt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 12px;font-weight:600}
@@ -2711,8 +2712,19 @@ const live=d=>!d.lost;
 const houseKey=a=>String(a||"").toLowerCase().replace(/\(.*?\)/g,"").replace(/\bvic\b|\b3\d{3}\b/g,"").replace(/\b(st|street|rd|road|ave|avenue|dr|drive|crt|ct|court|pl|place|pde|parade|cres|crescent|way|wy|lane|ln|tce|terrace|hwy|highway|cct|circuit|cl|close)\b/g,"").replace(/[^a-z0-9/]+/g," ").trim().replace(/\s+/g," ");
 let _paidSig="",_paidBy={};
 function paidBy(){if(_paidSig===deals)return _paidBy;_paidSig=deals;_paidBy={};
-  const first={};deals.forEach(d=>{const c=rawCommDate(d);if(!c)return;const k=houseKey(d.address);if(!k)return;if(!first[k]||c<rawCommDate(first[k]))first[k]=d});
-  deals.forEach(d=>{const c=rawCommDate(d);if(!c||d.countAgain||d.mgmtType==="Transfer of ownership")return;const f=first[houseKey(d.address)];if(f&&f.id!==d.id)_paidBy[d.id]=f});return _paidBy}
+  const first={};deals.forEach(d=>{const c=rawCommDate(d);if(!c)return;const k=d.commGroup||houseKey(d.address);if(!k)return;if(!first[k]||c<rawCommDate(first[k]))first[k]=d});
+  deals.forEach(d=>{const c=rawCommDate(d);if(!c||d.countAgain||d.mgmtType==="Transfer of ownership")return;const f=first[d.commGroup||houseKey(d.address)];if(f&&f.id!==d.id)_paidBy[d.id]=f});return _paidBy}
+/* Rooming houses / multi-room properties (Tim, 3 Dec): deals sharing a commGroup earn ONE commission, on the first room to move in. Each room still counts as a sign-up.
+   New possible groups (same building + same owner) are shown as a question on Today; Tim decides. */
+const rhBase=a=>houseKey(a).replace(/^(?:(?:unit|rm|room|lot)\s*)?\d+[a-z]?\s*\/\s*/,"").replace(/^(\d+)[a-z]\b/,"$1");
+function rhCandidates(){const g={};deals.forEach(d=>{if(d.lost||d.archived||d.commGroup||d.rhNo||!d.owner||!d.address)return;const k=rhBase(d.address)+"|"+String(d.owner).toLowerCase().trim();(g[k]=g[k]||[]).push(d)});
+  return Object.values(g).filter(l=>l.length>1&&new Set(l.map(d=>houseKey(d.address))).size>1)}
+function rhCard(){const L=rhCandidates();if(!L.length)return"";return `<section class="card rhq" id="rhQ"><h2>Is this one property?</h2><p class="sub2">These look like rooms or units in the same building with the same owner. If it's one rooming house or one property, it earns one commission (on the first move-in). Each still counts as a sign-up.</p>${L.slice(0,5).map(l=>`<div class="rhrow"><div><b>${esc(l.map(d=>String(d.address).split(",")[0]).join(", "))}</b><span class="sub2"> · ${esc(l[0].owner)}</span></div>${canWrite?`<div class="mini"><button class="btn ok" data-rhyes="${esc(l.map(d=>d.id).join(","))}">Yes, one commission</button><button class="btn ghost" data-rhno="${esc(l.map(d=>d.id).join(","))}">No, separate</button></div>`:""}</div>`).join("")}</section>`}
+function rhRender(){try{const s=$("#v-results");if(!s)return;let el=$("#rhQ");const h=rhCard();if(!h){if(el)el.remove();return}const t=document.createElement("div");t.innerHTML=h;const n=t.firstElementChild;if(el)el.replaceWith(n);else s.prepend(n)}catch(e){}}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-rhyes],[data-rhno]");if(!b||!db||!canWrite)return;e.stopPropagation();b.disabled=true;const ids=(b.dataset.rhyes||b.dataset.rhno).split(",");const yes=!!b.dataset.rhyes;
+  const grp="rh-"+rhBase((deals.find(d=>d.id===ids[0])||{}).address||ids[0]).replace(/[^a-z0-9]+/g,"");const now=new Date().toISOString();
+  try{for(const id of ids){await db.collection("deals").doc(id).update(yes?{commGroup:grp,updatedAt:now}:{rhNo:true,updatedAt:now})}if(yes)await logAct(ids[0],"note",`Grouped ${ids.length} rooms/units as one property: one commission on the first move-in`);toast(yes?"Grouped: one commission":"Kept separate")}catch(x){toast("Couldn't save. Try again.")}rhRender()},true);
+{const _rtRH=renderToday;renderToday=function(){const r=_rtRH.apply(this,arguments);rhRender();return r}}
 /* Takeovers and transfers of ownership (Tim, 29 Oct): if TENANTED they count on the sign-up date (takeover) or settlement (transfer);
    if VACANT and we lease it, they count when the new tenant moves in. d.occupancy ("tenanted"/"vacant") is set by Tim on the deal;
    otherwise it's vacant when we listed it, or when the tenant moved in more than a week after sign-up/settlement. */
