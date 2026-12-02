@@ -4009,7 +4009,7 @@ $("#briefBody").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matc
 $("#bDate").addEventListener("change",e=>{bDate=e.target.value;bSlot="morning";renderBriefs()});
 function findBriefItem(id){const b=briefs.find(x=>x.date===bDate&&x.slot===bSlot);for(const s of (b&&b.sections)||[])for(const i of s.items||[])if(i.id===id)return {item:i,b};return null}
 $("#briefBody").addEventListener("click",async e=>{const tb=e.target.closest("[data-tick]");if(tb&&!tb.disabled&&db&&canWrite){const id=tb.dataset.tick;const ref=db.collection("briefticks").doc(id);
-    try{if(dticks[id]&&(!dticks[id].date||dticks[id].date===bDate)){await ref.delete();toast("Unticked")}else{const f=findBriefItem(id);await ref.set({at:new Date().toISOString(),note:"",title:(f&&f.item.title)||"",date:bDate,slot:bSlot,by:"tim"});toast("Ticked · your deals update within the hour")}}catch{toast("Couldn't save the tick. Try again.")}return}
+    try{if(dticks[id]&&(!dticks[id].date||dticks[id].date===bDate)){await ref.delete();if(bDate===TODAY&&typeof clIn==="function"&&clIn(id))await prBump("calls",-1);toast("Unticked")}else{const f=findBriefItem(id);await ref.set({at:new Date().toISOString(),note:"",title:(f&&f.item.title)||"",date:bDate,slot:bSlot,by:"tim"});const cl=bDate===TODAY&&typeof clIn==="function"&&clIn(id);if(cl)await prBump("calls",1);toast(cl?"Ticked · counted as a call":"Ticked · your deals update within the hour")}}catch{toast("Couldn't save the tick. Try again.")}return}
   const m=e.target.closest("[data-more]");if(!m)return;const x=$("#"+m.dataset.more+"-x");if(x){x.hidden=!x.hidden;m.textContent=x.hidden?`Show ${m.dataset.n} more`:"Show fewer"}});
 
 function itemHtml(d,extra,btns){
@@ -7998,7 +7998,7 @@ async function prBump(field,n){if(!db||!canWrite)return;const pr=prToday();const
 let cvDone=new Set();try{cvDone=new Set(JSON.parse(localStorage.getItem("cvDone:"+TODAY)||"[]"))}catch{}
 function cvMark(id){if(!id)return;cvDone.add(id);try{localStorage.setItem("cvDone:"+TODAY,JSON.stringify([...cvDone]))}catch{}}
 function actedToday(d){if(cvDone.has(d.id))return true;const lc=d.leadCall||{};if(lc.at&&localDay(lc.at)===TODAY)return true;return actsFor(d.id).some(a=>(a.by||"tim")==="tim"&&/^(call|note|email|meeting|appraisal)$/.test(a.type||"")&&localDay(a.at||"")===TODAY)}
-function callLists(){const seen=new Set(),take=d=>{if(!d||seen.has(d.id)||!notRowan(d)||actedToday(d))return false;seen.add(d.id);return true};const L=[];
+function callLists(){const seen=new Set((typeof clDealIds==="function"?clDealIds():[])),take=d=>{if(!d||seen.has(d.id)||!notRowan(d)||actedToday(d))return false;seen.add(d.id);return true};const L=[];
   const calledToday=d=>actsFor(d.id).some(a=>a.type==="call"&&localDay(a.at||"")===TODAY);
   const nl=(typeof clockLeads==="function"?clockLeads():[]).map(x=>x.d).filter(take);L.push({k:"new",t:"New leads",s:"Not called yet · fastest call wins",l:nl.map(d=>({d,why:`Landed ${minsTxt(bizMins(d.createdAt,new Date().toISOString()))} ago (work time)`}))});
   const cb=deals.filter(d=>!d.lost&&!d.archived&&d.nextActionDate&&d.nextActionDate<=TODAY&&/call|ring|phone|catch up|follow up/i.test(d.nextAction||"")&&!calledToday(d)).filter(take);
@@ -8035,8 +8035,20 @@ function cvAuto(){const s=$("#v-calls");if(!s||s.hidden)return;if(Date.now()-cvL
 function renderCallsView(){const s=$("#v-calls");if(!s||s.hidden)return;const L=callLists();const total=L.reduce((a,g)=>a+g.l.length,0);
   const lists=`<div class="cvlists">${L.map(g=>`<section class="card cvg" data-cvk="${g.k}"><button class="cvgh" data-cvg="${g.k}" aria-expanded="${cvOpen[g.k]!==false}"><b>${esc(g.t)}</b><span class="pill">${g.l.length}</span><span class="sub2">${esc(g.s)}</span></button>
      ${cvOpen[g.k]!==false?(g.l.length?g.l.map(x=>cvRow(x,g.k)).join(""):`<p class="sub2 cvempty">Nothing here right now.</p>`):""}</section>`).join("")}</div>`;
-  s.innerHTML=cvTop()+lists;s.dataset.rt=Date.now();
+  s.innerHTML=cvTop()+clSection()+lists;s.dataset.rt=Date.now();
   cvCount(total);cvTickFn()}
+/* Today's call list (from the morning brief) at the top of the Call list tab; ticking counts as a call */
+function clItems(){try{const b=(typeof briefs!=="undefined"?briefs:[]).find(x=>x.date===TODAY&&x.slot==="morning");const s=b&&(b.sections||[]).find(x=>x.key==="calllist");return s&&Array.isArray(s.items)?s.items:[]}catch(e){return []}}
+function clIn(id){return clItems().some(x=>x.id===id)}
+function clDeal(it){const id=String(it.id||"");let m;if((m=id.match(/^m(\d+)$/)))return deals.find(d=>d.id==="nb-"+m[1]||(d.refs||[]).includes("monday:"+m[1]))||null;if(id.startsWith("d-"))return deals.find(d=>d.id===id.slice(2))||null;return null}
+function clDealIds(){return clItems().map(clDeal).filter(Boolean).map(d=>d.id)}
+function clDone(it){const t=dticks[it.id];return !!(t&&(!t.date||t.date===TODAY))}
+function clSection(){const L=clItems();if(!L.length)return"";const done=L.filter(clDone).length;
+  return `<section class="card cvg cvcl" data-cvk="cl"><div class="cvgh"><b>Today's call list</b><span class="pill">${done}/${L.length}</span><span class="sub2">From this morning's brief · tick each call and it counts in Calls above</span></div>${L.map(it=>{const d=clDeal(it),ok=clDone(it),ph=String(it.phone||"");const tel=/^[0-9 +]{8,16}$/.test(ph)?ph.replace(/ /g,""):"";const nt=ok&&dticks[it.id]&&dticks[it.id].note;
+    return `<div class="cvr${ok?" done":""}" ${d&&!ok?`data-open="${esc(d.id)}"`:""}><div class="cvw"><b>${ok?"✓ ":""}${esc(it.title||"")}</b>${it.reason?`<span class="sub2">${esc(it.reason)}</span>`:""}${ph?`<span class="cvph">${esc(ph)}</span>`:""}${it.text?`<span class="sub2">${esc(it.text)}</span>`:""}${nt?`<span class="sub2">Note: ${esc(nt)}</span>`:""}</div><div class="cvb">${tel&&!ok?`<a class="btn primary cvcall" href="tel:${esc(tel)}" data-stop>Call</a>`:""}${canWrite?`<button class="btn ${ok?"ghost":"ok"}" data-clt="${esc(it.id)}">${ok?"Undo":"✓ Called"}</button>`:""}</div></div>`}).join("")}</section>`}
+async function clToggle(id,title){if(!db||!canWrite)return;const ref=db.collection("briefticks").doc(id);const was=dticks[id]&&(!dticks[id].date||dticks[id].date===TODAY);
+  try{if(was){await ref.delete();delete dticks[id];await prBump("calls",-1);toast("Unticked")}else{const doc={at:new Date().toISOString(),note:"",title:title||"",date:TODAY,slot:"morning",by:"tim"};await ref.set(doc);dticks[id]=doc;await prBump("calls",1);toast("Ticked · counted as a call")}}catch(e){toast("Couldn't save. Try again.")}}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-clt]");if(!b)return;e.stopPropagation();b.disabled=true;const it=clItems().find(x=>x.id===b.dataset.clt);await clToggle(b.dataset.clt,it&&it.title);try{renderCallsView()}catch(x){}},true);
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-cvo],[data-cb],[data-prb],[data-cvg],[data-cvtask]");if(!b){const r=e.target.closest("#v-calls .cvr[data-open]");if(r&&!e.target.closest("a,button,details"))openDeal(r.dataset.open);return}if(!b.closest("#v-calls"))return;e.stopPropagation();
   if(b.dataset.cvg){cvOpen[b.dataset.cvg]=b.getAttribute("aria-expanded")==="false";try{localStorage.setItem("cvOpen",JSON.stringify(cvOpen))}catch{}renderCallsView();return}
   if(b.dataset.cb){if(b.dataset.cb==="start"){cbStart=Date.now();try{localStorage.setItem("cbStart:"+TODAY,String(cbStart))}catch{}}else{const mins=Math.max(1,Math.round((Date.now()-cbStart)/60000));cbStart=null;try{localStorage.removeItem("cbStart:"+TODAY)}catch{}await prBump("blockMins",mins);toast(`Call block saved: ${mins} min`)}{const t=$("#v-calls .cvt");if(t)t.outerHTML=cvTop();cvTickFn()}return}
@@ -9311,10 +9323,10 @@ function renderSky(){const v=$("#v-results");if(!v)return;let k=$("#bdSky");if(!
   function placeThanks(){const tc=$("#thanksCard"),tl=$("#todayList");if(!tc||!tl||!canWrite)return;let slot=$("#thanksToday");if(!slot){slot=document.createElement("div");slot.id="thanksToday";slot.style.marginTop="14px"}if(slot.parentNode!==tl)tl.appendChild(slot);if(tc.parentNode!==slot)slot.appendChild(tc);tc.hidden=false;try{renderThanks()}catch(e){}}
   {const _rw=renderWorth;renderWorth=function(){const r=_rw.apply(this,arguments);try{const tc=$("#thanksCard");if(tc&&tc.parentNode&&tc.parentNode.id==="thanksToday")tc.hidden=false}catch(e){}return r}}
 
-  /* ---------- 8. Takeover radar alerts at the top of the Call list ---------- */
+  /* ---------- 8. Takeover radar alerts at the bottom of the Call list (Tim, 2 Dec) ---------- */
   function rdrAlerts(){try{return rdrActive().filter(r=>!r.timStatus&&rdrAvailOk(r)).map(r=>{const dr=rdrDrop(r),dom=rdrDom(r);const why=dr&&dr.date&&dr.date>=addDays(TODAY,-7)?`Rent dropped ${money(dr.amt)}`:dom>=28?`${dom} days on Domain`:"";return why?{r,why,s:(dr?100:0)+dom}:null}).filter(Boolean).sort((a,b)=>b.s-a.s)}catch(e){return []}}
   function renderRdrAlerts(){const s=$("#v-calls");if(!s||s.hidden)return;let el=$("#radarAlerts");const l=rdrAlerts();if(!l.length){if(el)el.remove();return}
-    if(!el){el=document.createElement("section");el.id="radarAlerts";el.className="card rdr"}const top=s.querySelector(".cvt");if(top&&el.previousSibling!==top)top.after(el);else if(!top&&el.parentNode!==s)s.prepend(el);
+    if(!el){el=document.createElement("section");el.id="radarAlerts";el.className="card rdr"}if(s.lastElementChild!==el)s.appendChild(el);
     el.innerHTML=`<div class="rdrh"><h2>Takeover alerts</h2><span class="sub2">${l.length} with another agency worth a call: rent cut this week or 4+ weeks on Domain, available within 4 weeks. Look up the owner, then make it a lead.</span></div>${l.slice(0,8).map(x=>rdrRow(x.r).replace('<div class="rdrm">',`<div class="rdrm"><span class="due over">${esc(x.why)}</span>`)).join("")}`}
   {const _rcv=renderCallsView;renderCallsView=function(){_rcv.apply(this,arguments);try{renderRdrAlerts()}catch(e){console.error(e)}}}
   {const _rr=rdrRender;rdrRender=function(){const r=_rr.apply(this,arguments);try{renderRdrAlerts()}catch(e){}return r}}
