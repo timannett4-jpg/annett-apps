@@ -233,6 +233,11 @@ textarea{min-height:70px;resize:vertical}
 .bsec .bnote{margin-top:6px;font-size:12.5px;color:var(--up,#2e7d4f);font-weight:600}
 .btel{display:inline-block;margin:4px 0 2px;padding:3px 10px;border-radius:999px;border:1px solid var(--faint);font-size:13px;font-weight:600;text-decoration:none;color:inherit}
 .brsn{margin:4px 0 0}
+.rdro{margin-top:4px}.rdro a{font-weight:600}
+.cbt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 12px;font-weight:600}
+.cbt button{padding:5px 14px;border-radius:999px;border:1px solid var(--faint);background:var(--surface);color:inherit;font:inherit;cursor:pointer}
+.cbt button[aria-pressed="true"]{background:var(--up,#2e7d4f);border-color:var(--up,#2e7d4f);color:#fff}
+.cbt small{flex-basis:100%;font-weight:400;opacity:.75}
 .bsec li.hasbox{padding-left:66px}
 .bsec li.hasbox::before{left:0}
 .btick{position:absolute;left:30px;top:10px;width:24px;height:24px;border-radius:6px;border:1.6px solid var(--faint);background:var(--surface);cursor:pointer;padding:0;color:#fff;display:grid;place-items:center}
@@ -3964,6 +3969,10 @@ let briefs=[],bSlot="morning",bDate="";
 const BRIEF_HOSTS=/^https:\/\/([a-z0-9-]+\.)*(google\.com|slack\.com|monday\.com|claude\.ai|travelmoneyoz\.com|wise\.com)(\/|$)/i;
 const safeHref=h=>{h=String(h||"");return BRIEF_HOSTS.test(h)?h:""};
 let dticks={};
+let cblock={};
+function cbDefault(d){const w=new Date(d+"T00:00:00").getDay();return w===2||w===4||w===5}
+function cbOn(d){const x=cblock[d];return x&&typeof x.on==="boolean"?x.on:cbDefault(d)}
+function cbToggle(){const on=cbOn(bDate);const dis=canWrite?"":" disabled";return `<div class="cbt" role="group" aria-label="Call block"><span>Call block ${bDate===TODAY?"today":"this day"}?</span><button data-cb="1" aria-pressed="${on}"${dis}>Yes</button><button data-cb="0" aria-pressed="${!on}"${dis}>No</button><small>${on?"Aim for 20+ calls. Unticked calls carry over to your next call-block day.":"No target today. Dip in if you like; unticked calls carry over."}</small></div>`}
 function bItem(it){const h=safeHref(it.href);const t=esc(it.title||"");const id=it.id||"";let dt=id?dticks[id]:null;if(dt&&dt.date&&bDate&&dt.date!==bDate)dt=null;
   const ticked=!!(it.ticked||dt);const note=(dt&&dt.note)||it.note||"";
   const box=id&&canWrite?`<button class="btick" data-tick="${esc(id)}" aria-pressed="${ticked}" ${it.ticked&&!dt?'disabled title="Ticked on the brief"':""} aria-label="${ticked?"Untick":"Tick off"}: ${t}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.2 3.2L15 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`:"";
@@ -3971,7 +3980,7 @@ function bItem(it){const h=safeHref(it.href);const t=esc(it.title||"");const id=
 function bSection(s){const items=Array.isArray(s.items)?s.items:[];const paras=Array.isArray(s.paras)?s.paras:[];
   if(!items.length&&!paras.length)return"";const LIM=8,id="bs-"+String(s.key||s.title||"").replace(/[^a-z0-9]/gi,"");
   const list=items.length?`<ol id="${id}">${items.slice(0,LIM).map(i=>bItem(i)).join("")}</ol>${items.length>LIM?`<button class="bmore" data-more="${id}" data-n="${items.length-LIM}">Show ${items.length-LIM} more</button><ol hidden id="${id}-x" style="counter-reset:bi ${LIM}">${items.slice(LIM).map(i=>bItem(i)).join("")}</ol>`:""}`:"";
-  return `<section class="card bsec"><h2>${esc(s.title||"")}</h2>${s.lede?`<p class="lede">${esc(s.lede)}</p>`:""}${list}${paras.length?`<div class="prose">${paras.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`:""}</section>`}
+  return `<section class="card bsec"><h2>${esc(s.title||"")}</h2>${s.key==="calllist"?cbToggle():""}${s.lede?`<p class="lede">${esc(s.lede)}</p>`:""}${list}${paras.length?`<div class="prose">${paras.map(x=>`<p>${esc(x)}</p>`).join("")}</div>`:""}</section>`}
 function renderBriefs(){const body=$("#briefBody");if(!body)return;
   const dates=[...new Set(briefs.map(b=>b.date).filter(Boolean))].sort().reverse();
   if(!bDate||!dates.includes(bDate))bDate=dates[0]||"";
@@ -3995,6 +4004,7 @@ function renderBriefNew(){let seen="";try{seen=localStorage.getItem("briefSeen")
 $("#bSlot").addEventListener("click",e=>{const b=e.target.closest("button[data-s]");if(!b||b.disabled)return;bSlot=b.dataset.s;renderBriefs()});
 $("#briefBody").addEventListener("change",async e=>{const n=e.target.closest("[data-note]");if(!n||!db)return;const id=n.dataset.note;
   try{await db.collection("briefticks").doc(id).update({note:n.value.trim().slice(0,300),at:new Date().toISOString()});toast("Note saved")}catch{toast("Couldn't save the note")}});
+$("#briefBody").addEventListener("click",async e=>{const c=e.target.closest("[data-cb]");if(!c||c.disabled||!db||!canWrite||!bDate)return;const on=c.dataset.cb==="1";try{await db.collection("callblock").doc(bDate).set({on,at:new Date().toISOString(),by:"tim"});cblock[bDate]={on};renderBriefs();toast(on?"Call block on":"No call block: calls carry over")}catch{toast("Couldn't save. Try again.")}});
 $("#briefBody").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches("[data-note]"))e.target.blur()});
 $("#bDate").addEventListener("change",e=>{bDate=e.target.value;bSlot="morning";renderBriefs()});
 function findBriefItem(id){const b=briefs.find(x=>x.date===bDate&&x.slot===bSlot);for(const s of (b&&b.sections)||[])for(const i of s.items||[])if(i.id===id)return {item:i,b};return null}
@@ -8531,6 +8541,10 @@ document.addEventListener("input",e=>{if(e.target.id==="mitTxt"&&mitNudge)mitNud
 /* ===== v116 Takeover radar (collection "radar", written by the radar task; the page only writes Tim's own fields) ===== */
 let radar=[],radarMeta=null,radarOn=false,rdrF="old",rdrSub="",rdrEl=null;try{rdrF=localStorage.getItem("rdrF")||"old";rdrSub=localStorage.getItem("rdrSub")||""}catch{}
 const RDR_START="2026-10-14";
+let tkt={};
+function rdrOwner(r){const t=tkt[r.id];if(!t)return "";if(t.none)return `<div class="sub2 rdro">Owner: not found in your records${t.checkedAt?` (checked ${esc(fmtD(String(t.checkedAt).slice(0,10)))})`:""}</div>`;
+  const ph=String(t.phone||"");const okp=/^[0-9 +]{8,16}$/.test(ph);
+  return `<div class="sub2 rdro">Owner: <b>${esc(t.owner||"")}</b>${okp?` · <a href="tel:${esc(ph.replace(/ /g,""))}">${esc(ph)}</a>`:""}${t.email?` · ${esc(t.email)}`:""}${t.source?` <small>(${esc(t.source)})</small>`:""}${t.reason?`<br><small>${esc(t.reason)}</small>`:""}</div>`}
 function rdrDrop(r){const h=(Array.isArray(r.rentHistory)?r.rentHistory:[]).filter(x=>x&&+x.rent>0).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));if(h.length<2)return null;
   const cur=+r.rent||+h[h.length-1].rent;let hi=0;h.forEach(x=>{if(+x.rent>hi)hi=+x.rent});if(!(hi>cur))return null;
   let dt="";for(let i=h.length-1;i>0;i--){if(+h[i].rent<+h[i-1].rent){dt=h[i].date;break}}return {from:hi,amt:hi-cur,date:dt}}
@@ -8546,7 +8560,7 @@ function rdrRow(r){const dr=rdrDrop(r),dom=rdrDom(r),cls=dom>=21?"over":dom>=14?
   return `<div class="rdri" data-rid="${esc(r.id)}"><div class="w"><div class="addr">${esc(r.address||"")}${r.suburb&&!String(r.address||"").toLowerCase().includes(String(r.suburb).toLowerCase())?`, ${esc(r.suburb)}`:""}</div>
    <div class="sub2">${esc(r.agency||"Agency not shown")}${r.beds?` · ${esc(r.beds)} bed`:""}${r.baths?` · ${esc(r.baths)} bath`:""}${r.type?` · ${esc(r.type)}`:""}</div>
    <div class="rdrm"><b>${r.rent?money(r.rent)+"/wk":"Rent not shown"}</b>${dr?`<span class="rdrd">▼ ${money(dr.amt)}${dr.date?` since ${esc(fmtD(dr.date))}`:""}</span>`:""}${chip}${r.availableDate?`<span class="due ${rdrAvailOk(r)?"":"now"}"${rdrAvailOk(r)?"":' title="Available date is more than 4 weeks away: probably already leased"'}>${String(r.availableDate).slice(0,10)<=TODAY?"Available now":"Available "+esc(fmtD(String(r.availableDate).slice(0,10)))}</span>`:""}${r.reappeared?`<span class="due now">back on the market</span>`:""}${st==="lookup"?`<span class="tag">Looking up owner</span>`:st==="contacted"?`<span class="tag in">Contacted</span>`:st==="lead"?`<span class="tag in">Lead</span>`:""}${okUrlR(r.url)?`<a href="${esc(okUrlR(r.url))}" target="_blank" rel="noopener">View on Domain ↗</a>`:""}</div>
-   ${canWrite?`<input type="text" class="rdrnote" data-rnote="${esc(r.id)}" value="${esc(r.timNote||"")}" placeholder="Note (optional)" aria-label="Note">`:""}</div>
+   ${rdrOwner(r)}${canWrite?`<input type="text" class="rdrnote" data-rnote="${esc(r.id)}" value="${esc(r.timNote||"")}" placeholder="Note (optional)" aria-label="Note">`:""}</div>
    ${canWrite?`<div class="mini rdra">${st==="lead"&&r.dealId?`<button type="button" class="ok" data-ropen="${esc(r.dealId)}">Open lead</button>`:`<button type="button"${st==="lookup"?' aria-pressed="true"':""} data-rset="lookup" data-id="${esc(r.id)}">Look up owner</button><button type="button"${st==="contacted"?' aria-pressed="true"':""} data-rset="contacted" data-id="${esc(r.id)}">Contacted</button><button type="button" class="ok" data-rlead="${esc(r.id)}">Make lead</button>`}<button type="button" data-rskip="${esc(r.id)}">Not interested</button></div>`:""}</div>`}
 const okUrlR=u=>/^https:\/\/(www\.)?domain\.com\.au\//i.test(String(u||""))?String(u):"";
 function rdrRender(){if(!rdrEl){rdrEl=document.createElement("section");rdrEl.id="radarCard";rdrEl.className="card rdr"}
@@ -10242,6 +10256,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   db.doc("meta/sync").onSnapshot(s=>{sync=s.exists?s.data():null;renderSync()},()=>{});
   db.collection("instructions").onSnapshot(s=>{instr=s.docs.map(d=>({id:d.id,...d.data()}));renderFlags()},()=>{});
   db.collection("prospecting").onSnapshot(s=>{prosp=s.docs.map(d=>({id:d.id,...d.data()}));renderProsp()},()=>{});
+  db.collection("callblock").onSnapshot(s=>{cblock={};s.docs.forEach(d=>{cblock[d.id]=d.data()});if(view==="briefs")renderBriefs()},()=>{});
   db.collection("briefticks").onSnapshot(s=>{dticks={};s.docs.forEach(d=>{dticks[d.id]=d.data()});if(view==="briefs"&&!(document.activeElement&&document.activeElement.matches("[data-note]")))renderBriefs()},()=>{});
   db.collection("briefings").onSnapshot(s=>{briefs=s.docs.map(d=>({id:d.id,...d.data()}));renderBriefNew();if(view==="briefs")renderBriefs()},()=>{});
   db.collection("referrers").onSnapshot(s=>{refs=s.docs.map(d=>({id:d.id,...d.data()}));renderRel();renderGrow()},()=>{});
@@ -10252,6 +10267,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   db.collection("kmplaces").onSnapshot(s=>{kmPlaces={};s.docs.forEach(d=>{const v=d.data();if(v&&v.key)kmPlaces[v.key]={km:v.km,place:v.place}});renderKmc()},()=>{});
   db.doc("kmlog/current").onSnapshot(s=>{kmDoc=s.exists?s.data():null;renderKm();if(typeof applyTrk==="function")applyTrk()},()=>{});
   db.collection("posts").onSnapshot(s=>{posts=s.docs.map(d=>({id:d.id,...d.data()}));renderPost()},()=>{});
+  db.collection("takeovertargets").onSnapshot(s=>{tkt={};s.docs.forEach(d=>{tkt[d.id]=d.data()});try{if(radarOn)rdrRender()}catch{}},()=>{});
   db.collection("takeovers").onSnapshot(s=>{tkos=s.docs.map(d=>({id:d.id,...d.data()}));renderTko()},()=>{});
   db.collection("inbox").onSnapshot(s=>{inbox=s.docs.map(d=>({id:d.id,...d.data()}));renderInbox()},()=>{});
   db.collection("tasks").onSnapshot(s=>{tasks=s.docs.map(d=>({id:d.id,...d.data()}));renderTodayList()},()=>{});
