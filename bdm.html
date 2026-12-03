@@ -3171,7 +3171,12 @@ let lMode="month", lAnchor=THIS_M;
 const isToo=d=>d.mgmtType==="Transfer of ownership"&&!!d.settlementDate&&occOf(d)==="tenanted";
 const isMto=d=>d.mgmtType==="Management takeover"&&!!d.signedDate&&occOf(d)==="tenanted";
 const leaseDate=d=>isToo(d)?d.settlementDate:isMto(d)?d.signedDate:(d.leaseStartDate||d.leasedDate||"");
-const leasedList=()=>deals.filter(d=>!d.lost&&leaseDate(d));
+/* Tim, 3 Dec: only signed-up deals count as leased/settled, and a rooming house (commGroup) shows as ONE lease on its first move-in, with all its leased rooms' rent */
+const leasedList=()=>{const base=deals.filter(d=>!d.lost&&d.signedDate&&leaseDate(d));const out=[],grp={};
+  base.forEach(d=>{if(!d.commGroup){out.push(d);return}(grp[d.commGroup]=grp[d.commGroup]||[]).push(d)});
+  Object.values(grp).forEach(l=>{l.sort((a,b)=>leaseDate(a).localeCompare(leaseDate(b))||String(a.id).localeCompare(String(b.id)));const r=l[0];
+    out.push(l.length>1?Object.assign({},r,{address:`${String(r.address||"").split(",")[0]} + ${l.length-1} more room${l.length>2?"s":""} (${l.map(x=>String(x.address||"").split(",")[0]).join(", ")})`,rentPw:l.reduce((t,x)=>t+(+x.rentPw||0),0)||r.rentPw}):r)});
+  return out};
 function lRange(){
   if(lMode==="mtd")return {from:THIS_M+"-01",to:TODAY,label:`${mName(THIS_M)} to date`};
   if(lMode==="month")return {from:lAnchor+"-01",to:lAnchor+"-31",label:mName(lAnchor)};
