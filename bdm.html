@@ -3456,11 +3456,17 @@ $("#pImg").addEventListener("change",e=>{const f=e.target.files&&e.target.files[
   const img=new Image();const url=URL.createObjectURL(f);img.onload=()=>{const W=1240,H=600,r=W/H;let sw=img.width,sh=img.height,sx=0,sy=0;
     if(sw/sh>r){sw=sh*r;sx=(img.width-sw)/2}else{sh=sw/r;sy=(img.height-sh)*0.35}
     const c=document.createElement("canvas");c.width=W;c.height=H;c.getContext("2d").drawImage(img,sx,sy,sw,sh,0,0,W,H);heroData=c.toDataURL("image/jpeg",0.84);URL.revokeObjectURL(url);toast("Photo ready")};img.src=url});
+/* Outside Claude (the home-screen app) there's no AI here, so the request is queued; the "Proposal writer" scheduled task drafts it in Gmail within the hour and notifies Tim */
+async function propQueue(d,p){if(!db||!canWrite){$("#propState").textContent="Can't save from here.";return}
+  const id=d.id+"-"+Date.now().toString(36);const req={dealId:d.id,address:d.address||"",owner:d.owner||"",to:(($("#pTo")||{}).value||"").trim(),type:(($("#pType")||{}).value||""),lo:p.lo,hi:p.hi,fee:p.fee,beds:p.beds,rooms:p.rooms,roomsTxt:p.roomsTxt,inspected:!!p.inspected,notes:p.notes,status:"queued",at:new Date().toISOString(),by:"tim"};
+  try{$("#propGo").disabled=true;await db.collection("propqueue").doc(id).set(req);try{await logAct(d.id,"note",`Proposal requested from the app ($${p.lo}${+p.hi>+p.lo?"–$"+p.hi:""}/wk, ${p.fee}%). Claude will draft it in Gmail within the hour.`)}catch(e){}
+    $("#propState").textContent="Sent to Claude. The proposal will be in your Gmail drafts within the hour, and you'll get a notification.";toast("Proposal requested")}catch(e){$("#propState").textContent="Couldn't send the request. Try again."}finally{$("#propGo").disabled=false}}
 async function writeProposal(){
-  const d=deals.find(x=>x.id===propId);if(!d||!sampleFn)return;
+  const d=deals.find(x=>x.id===propId);if(!d){$("#propState").textContent="This deal hasn't synced yet. Try again in a minute.";return}
   const p={fx:propFx,roomsTxt:pRoomsTxt(),rooms:+$("#pRooms").value||0,lo:$("#pLo").value,hi:$("#pHi").value,fee:$("#pFee").value||"6.6",beds:$("#pBeds").value.trim(),inspected:$("#pInsp").checked,notes:$("#pNotes").value.trim()};
   if(apPerRoom($("#pType").value)&&!p.rooms){$("#propState").textContent="Pick how many rooms first";$("#pRooms").focus();return}
   if(!p.lo){$("#propState").textContent="Add the rent appraisal first";$("#pLo").focus();return}
+  if(!sampleFn){await propQueue(d,p);return} /* home-screen app: hand the job to the Claude proposal task (Tim, 3 Dec) */
   $("#propGo").disabled=true;$("#propAgain").disabled=true;$("#propState").textContent="Checking earlier proposals and your instructions…";
   const prep=await proposalPrep(d,p);if(prep.stop){$("#propState").textContent=prep.stop;$("#propGo").disabled=false;$("#propAgain").disabled=false;return}
   propPrepNote=[prep.md&&prep.md.ok?`Read the monday.com lead${prep.md.agent?" (referred by "+prep.md.agent+")":prep.md.initials?" (agents "+prep.md.initials+")":""}${prep.md.n?`, ${prep.md.n} note${prep.md.n>1?"s":""}`:""}`:"No monday.com lead found",prep.found&&prep.found.length?`Read ${prep.found.length} earlier email${prep.found.length>1?"s":""} about this property (${[...new Set(prep.found)].slice(0,5).map(x=>fmtD(x)).join(", ")})`:"No earlier proposal found for this address",prep.followed.length?"Done: "+prep.followed.join("; "):"",prep.warn.length?"Check: "+prep.warn.join("; "):""].filter(Boolean).join(" · ");
