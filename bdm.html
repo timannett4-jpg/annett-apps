@@ -233,6 +233,7 @@ textarea{min-height:70px;resize:vertical}
 .bsec .bnote{margin-top:6px;font-size:12.5px;color:var(--up,#2e7d4f);font-weight:600}
 .btel{display:inline-block;margin:4px 0 2px;padding:3px 10px;border-radius:999px;border:1px solid var(--faint);font-size:13px;font-weight:600;text-decoration:none;color:inherit}
 .brsn{margin:4px 0 0}
+.recg{display:grid;gap:4px}.recr{display:grid;grid-template-columns:120px 1fr;gap:2px 10px;font-size:13px;padding:4px 0;border-bottom:1px solid var(--line)}.recr small{grid-column:2;opacity:.7}.recmiss{color:var(--warn,#b45309);font-weight:600;margin:0 0 8px}.rech ul{margin:6px 0 0;padding-left:16px;font-size:13px}.rech li{margin:3px 0}
 .rhq h2{margin:0 0 4px}.rhrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
 .clnote{margin-top:6px;width:100%;max-width:420px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:inherit}
 .rdro{margin-top:4px}.rdro a{font-weight:600}
@@ -3627,7 +3628,7 @@ async function findNbtItem(addr){
   const hit=items.find(i=>{const n=normAddr(i.name);return n===want||n.startsWith(ws+" ")||n===ws});return hit?String(hit.id):"";
 }
 async function addToNbt(id,b){
-  if(!mcp){toast("Lead added here. monday.com isn't available in this view, so it's not on the tracker yet");return}
+  if(!mcp){try{await logAct(id,"note","NOT on the New Business Tracker yet: monday.com wasn't available in the view this lead was added from. Open the dashboard on your computer and ask Claude to add it.")}catch(e){}toast("Lead added here, but NOT on monday.com yet. monday.com isn't available in this view");return}
   const d=Object.assign({id},b);
   try{
     const found=await findNbtItem(b.address);
@@ -6746,9 +6747,35 @@ function offerUndo(id,prev,label){const d=deals.find(x=>x.id===id);let u=$("#und
   $("#undoGo").onclick=async()=>{u.hidden=true;clearTimeout(undoT);try{await RAWDB.collection("deals").doc(id).update(prev);toast("Undone")}catch{toast("Couldn't undo")}}}
 const ULBL={nextAction:"Next step saved",nextActionDate:"Next step saved",lost:"Marked lost",archived:"Archived",signedDate:"Marked signed",appraisalDate:"Marked appraised",proposalDate:"Proposal marked sent",listedDate:"Marked listed",leasedDate:"Marked leased",leaseStartDate:"Move-in saved",notes:"Notes saved",people:"People updated",settledConfirmed:"Marked settled"};
 let RAWDB=null;
+/* Tim, 4 Dec: every key detail records where it came from (src) and each change goes into the deal's history (hist). Scheduled tasks add their own entries. */
+const REC_F={address:"Address",owner:"Owner",ownerPhone:"Phone",ownerEmail:"Email",mgmtType:"Type",occupancy:"Tenanted/vacant",currentAgency:"Current agency",rentPw:"Rent",mgmtPct:"Fee",appraisalDate:"Appraised",proposalDate:"Proposal sent",signedDate:"Signed",unconDate:"Unconditional",settlementDate:"Settlement",listedDate:"Listed",leasedDate:"Leased",leaseStartDate:"Move-in",lost:"Lost",lostReason:"Lost reason",referredBy:"Referred by",source:"Source",commGroup:"Rooming house group"};
+const recWho=()=>(typeof sampleFn!=="undefined"&&sampleFn)?"You (dashboard)":"You (app)";
+const recStr=x=>x===undefined||x===null?"":typeof x==="object"?JSON.stringify(x):String(x);
+function recStamp(d,v){const at=new Date().toISOString(),by=recWho();const ch=Object.keys(v).filter(f=>REC_F[f]&&recStr(v[f])!==recStr(d&&d[f]));if(!ch.length)return v;
+  const src=Object.assign({},(d&&d.src)||{});ch.forEach(f=>{src[f]={by,at}});
+  const hist=((d&&d.hist)||[]).concat(ch.map(f=>({f,from:recStr(d&&d[f]).slice(0,80),to:recStr(v[f]).slice(0,80),by,at}))).slice(-40);
+  return Object.assign({},v,{src,hist,lastBy:by,lastAt:at})}
+/* fallback sources for older data */
+function recSrc(d,f){const s=(d.src||{})[f];if(s)return `${s.by}${s.note?": "+s.note:""}${s.at?", "+fmtD(String(s.at).slice(0,10)):""}`;
+  const legacy={settlementDate:d.settlementSource,listedDate:d.listedSource,rentPw:d.rentSource,signedDate:d.signedBy?(d.signedBy==="tim"?"You":d.signedBy==="sheet"?"Sign-up sheet":d.signedBy)+(d.signedCheck?` (${d.signedCheck})`:""):""}[f];return legacy||""}
+/* required details by deal type */
+function recMissing(d){if(d.lost||d.archived)return [];const m=[];const t=d.mgmtType||"";const live=d.signedDate||d.proposalDate||d.settlementDate;
+  if(d.signedDate&&!t)m.push("mgmtType");
+  if(live&&!(+d.rentPw>0))m.push("rentPw");if(d.signedDate&&!d.mgmtPct)m.push("mgmtPct");
+  if(t==="Transfer of ownership"){if(!d.settlementDate)m.push("settlementDate");if(!d.occupancy&&d.signedDate)m.push("occupancy")}
+  if(t==="Management takeover"){if(!d.currentAgency)m.push("currentAgency");if(!d.occupancy&&d.signedDate)m.push("occupancy")}
+  return m}
+function recBlock(d){const rows=Object.keys(REC_F).filter(f=>f!=="lost"&&d[f]!==undefined&&d[f]!==""&&d[f]!==null&&d[f]!==false).map(f=>{let val=d[f];if(f==="mgmtPct")val=pctTxt(+val);else if(f==="rentPw")val=money(+val)+"/wk";else if(/Date$/.test(f))val=fmtD(String(val));const s=recSrc(d,f);
+    return `<div class="recr"><span>${esc(REC_F[f])}</span><b>${esc(String(val))}</b><small>${s?esc(s):"source not recorded"}</small></div>`}).join("");
+  const miss=recMissing(d);const h=(d.hist||[]).slice().reverse().slice(0,12);
+  return `${miss.length?`<p class="recmiss">Missing: ${miss.map(f=>esc(REC_F[f])).join(", ")}. Claude is chasing these from email, monday and Slack; anything it can't find goes on your Today list.</p>`:""}<div class="recg">${rows||'<p class="sub2">Nothing recorded yet.</p>'}</div>${h.length?`<details class="rech"><summary>Change history (${(d.hist||[]).length})</summary><ul>${h.map(x=>`<li><span class="sub2">${esc(fmtD(String(x.at||"").slice(0,10)))}</span> ${esc(REC_F[x.f]||x.f)}: ${esc(x.from||"(blank)")} → <b>${esc(x.to||"(blank)")}</b> <span class="sub2">· ${esc(x.by||"")}${x.note?" · "+esc(x.note):""}</span></li>`).join("")}</ul></details>`:""}`}
+function recRender(){try{const dlg=$("#dsh");if(!dlg||!dlg.open||!openId)return;const d=deals.find(x=>x.id===openId);if(!d)return;let el=$("#dshRec");if(!el){const w=document.createElement("div");w.className="blk";w.innerHTML='<h4>Record</h4><div id="dshRec"></div>';const tl=$("#dshTl");(tl&&tl.closest(".blk")?tl.closest(".blk"):dlg.querySelector(".sheet").lastElementChild).before(w);el=$("#dshRec")}el.innerHTML=recBlock(d)}catch(e){}}
+{const _od=openDeal;openDeal=function(){const r=_od.apply(this,arguments);setTimeout(recRender,0);return r}}
+setInterval(()=>{try{recRender()}catch(e){}},5000);
 function wrapDb(raw){RAWDB=raw;const wrapDoc=(ref,id)=>new Proxy({},{get(_,k){
       if(k==="update"||k==="set")return async v=>{const user=Date.now()-lastUserAt<2500,d=deals.find(x=>x.id===id);let prev=null;
         if(user&&d&&v&&typeof v==="object"){prev={};Object.keys(v).forEach(f=>{if(f==="updatedAt")return;const o=d[f];if(v[f]&&typeof v[f]==="object"&&!Array.isArray(v[f])&&o&&typeof o==="object"&&!Array.isArray(o)){prev[f]={};Object.keys(v[f]).forEach(s=>{prev[f][s]=o[s]===undefined?"":o[s]})}else prev[f]=o===undefined?(typeof v[f]==="boolean"?false:Array.isArray(v[f])?[]:""):o});if(k==="set")prev=JSON.parse(JSON.stringify(d)),delete prev.id}
+        try{if(v&&typeof v==="object")v=recStamp(d,v)}catch(e){}
         const r=await ref[k](v);if(prev&&Object.keys(prev).length){const lk=Object.keys(v).find(f=>ULBL[f]);offerUndo(id,k==="set"?prev:{...prev,updatedAt:new Date().toISOString()},lk?ULBL[lk]:"Saved")}return r};
       const x=ref[k];return typeof x==="function"?x.bind(ref):x}});
   const wrapColl=c=>new Proxy({},{get(_,k){if(k==="doc")return id=>id===undefined?c.doc():wrapDoc(c.doc(id),id);const x=c[k];return typeof x==="function"?x.bind(c):x}});

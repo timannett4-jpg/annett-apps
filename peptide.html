@@ -461,6 +461,9 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
   const arrival = (orderDay, lead) => { let a = orderDay; while (!isBiz(a)) a = addDays(a, 1); let n = 0; while (n < lead) { a = addDays(a, 1); if (isBiz(a)) n++; } return a; };
   const daysBetween = (a, b) => Math.round((D(b) - D(a)) / 864e5);
   const daysText = (wds) => { const s = [...wds].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)); if (s.length === 7) return 'Daily'; return s.map((x) => DAYN[x]).join(', '); };
+  // every: N means a dose every N days counted from the start date (2 = every other day)
+  const schedText = (p) => (p.every ? (p.every === 2 ? 'Every other day' : 'Every ' + p.every + ' days') : daysText(p.weekdays || []));
+  const perWk = (p) => (p.every ? 7 / p.every : (p.weekdays || []).length);
 
   // ---------- state ----------
   const TODAY = localToday();
@@ -477,7 +480,7 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
 
   // ---------- domain ----------
   const onHold = (p, day) => st.holds.some((x) => x.from <= day && x.to >= day && (x.who === 'Both' || x.who === p.person) && (!x.compounds || !x.compounds.length || x.compounds.includes(p.compound)));
-  const activeOn = (p, day) => !p.paused && p.start && (p.end || p.ongoing) && p.start <= day && (p.ongoing && !p.end ? true : p.end >= day) && (p.weekdays || []).includes(wd(day)) && !onHold(p, day);
+  const activeOn = (p, day) => !p.paused && p.start && (p.end || p.ongoing) && p.start <= day && (p.ongoing && !p.end ? true : p.end >= day) && (p.every ? daysBetween(p.start, day) % p.every === 0 : (p.weekdays || []).includes(wd(day))) && !onHold(p, day);
   // planned dose changes: the latest change dated on or before the day wins
   const eff = (p, day) => { let d = { dose_mg: p.dose_mg, units: p.units }; for (const c of [...(p.changes || [])].sort((a, b) => (a.from < b.from ? -1 : 1))) if (c.from && c.from <= day) d = { dose_mg: c.dose_mg ?? d.dose_mg, units: c.units || d.units }; return d; };
   const nextChange = (p, from) => [...(p.changes || [])].filter((c) => c.from > from).sort((a, b) => (a.from < b.from ? -1 : 1))[0] || null;
@@ -515,7 +518,7 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
     if (runOut) { const lim = addDays(runOut, -(st.settings.arrive_days_before || 0)); let o = lim; while (arrival(o, st.settings.lead_days) > lim) o = addDays(o, -1); orderBy = o; }
     const big = Math.max(...rows.map((r) => r.vial_mg));
     const short = Math.max(0, need - onHand - incomingMg);
-    const daily = prots.reduce((s, p) => s + p.dose_mg * (p.weekdays || []).length / 7, 0);
+    const daily = prots.reduce((s, p) => s + p.dose_mg * perWk(p) / 7, 0);
     let level = 'ok';
     if (orderBy) { const dd = daysBetween(TODAY, orderBy); level = dd <= 0 ? 'bad' : dd <= 7 ? 'warn' : 'info'; }
     return { onHand, need, end, runOut, orderBy, vials: short > 0 ? Math.ceil(short / big) : 0, bigVial: big, daysLeft: daily > 0 ? Math.floor(onHand / daily) : null, level, incomingMg };
@@ -523,7 +526,7 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
   // How long a vial lasts at the doses on the protocol (both people combined)
   function dailyUse(compound) {
     const ps = st.protocols.filter((p) => p.compound === compound && usesMg(p) && !p.paused && p.start && p.end && p.end >= TODAY);
-    return ps.reduce((s, p) => s + p.dose_mg * (p.weekdays || []).length / 7, 0);
+    return ps.reduce((s, p) => s + p.dose_mg * perWk(p) / 7, 0);
   }
   function finishDate(compound, mg) {
     const ps = st.protocols.filter((p) => p.compound === compound && usesMg(p) && !p.paused && p.start && p.end);
@@ -781,7 +784,7 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
             return h('tr', { class: lbl === 'Finished' ? 'finished' : '' },
               h('td', {}, h('button', { class: 'namebtn', onclick: () => guideModal(p.compound) }, p.compound), purposeOf(p) ? h('div', { class: 'small muted', style: 'max-width:34ch;margin:2px 0 4px' }, purposeOf(p)) : null, h('span', { class: cls }, lbl)),
               h('td', {}, h('div', { class: 'mono' }, eff(p, TODAY).units || '—'), h('div', { class: 'small muted' }, eff(p, TODAY).dose_mg ? fmtMg(eff(p, TODAY).dose_mg) : ''), nextChange(p, TODAY) ? h('div', { class: 'small', style: 'color:var(--accent);font-weight:700' }, 'From ' + nice(nextChange(p, TODAY).from) + ': ' + (nextChange(p, TODAY).units || fmtMg(nextChange(p, TODAY).dose_mg))) : null),
-              h('td', {}, h('div', {}, daysText(p.weekdays || [])), h('div', { class: 'small muted' }, p.at ? fmtTime(p.at) : p.time)),
+              h('td', {}, h('div', {}, schedText(p)), h('div', { class: 'small muted' }, p.at ? fmtTime(p.at) : p.time)),
               h('td', { class: 'small' }, h('div', {}, nice(p.start)), h('div', { class: 'muted' }, p.ongoing && !p.end ? 'ongoing' : 'to ' + nice(p.end, true)), restartOf(p) && !restarted(p) ? h('div', { style: 'color:var(--accent);font-weight:700' }, 'Restart ' + nice(restartOf(p))) : null),
               h('td', {}, h('button', { class: 'btn sm', onclick: () => protoModal(p) }, 'Edit')));
           })))));
@@ -914,7 +917,7 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
           const listed = parseFloat(p.units);
           const differs = Number.isFinite(listed) && Math.abs(listed - u) > 0.25;
           return h('div', { style: 'display:flex;justify-content:space-between;gap:10px;padding:4px 0' },
-            h('span', {}, p.person + ' · ' + daysText(p.weekdays || []) + ' ' + p.time.toLowerCase()),
+            h('span', {}, p.person + ' · ' + schedText(p) + ' ' + p.time.toLowerCase()),
             h('b', { style: differs ? 'color:var(--bad)' : '' }, fmtU(u) + ' units (' + fmtMg(p.dose_mg) + ')'));
         }),
         users.some((p) => { const l = parseFloat(p.units); return Number.isFinite(l) && Math.abs(l - (p.dose_mg / conc) * 100) > 0.25; })
@@ -992,6 +995,7 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
     modal(isNew ? (prefill ? 'Next cycle: ' + prefill.compound : 'Add protocol') : 'Edit ' + p.compound, body, async () => {
       const data = { person: f.person.value, compound: f.compound.value.trim(), dose_mg: f.dose.value === '' ? null : parseFloat(f.dose.value), units: f.units.value.trim(), time: f.time.value,
         weekdays: dayBoxes.filter((b) => b.checked).map((b) => Number(b.value)), start: f.start.value, end: f.end.value, note: f.note.value.trim(), paused: f.paused.checked, ongoing: f.ongoing.checked, route: f.route.value, purpose: f.purpose.value.trim(), at: f.at.value || null, pause_days: parseInt(f.pause.value, 10) || null, changes: changes.filter((c) => c.from && (c.dose_mg != null || c.units)) };
+      if (!isNew) { if (p.every) data.every = p.every; if (p.changes) data.changes = p.changes; }
       if (data.at) data.time = data.at < '12:00' ? 'Morning' : 'Evening';
       if (!data.compound) { toast('Add the compound name.'); return false; }
       if (!data.weekdays.length) { toast('Pick at least one day.'); return false; }
@@ -1187,7 +1191,7 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
   let sample = null;
   function programContext() {
     const L = ['Today is ' + nice(TODAY, true) + '. Delivery takes ' + st.settings.lead_days + ' business days.', '', 'PROTOCOLS:'];
-    for (const p of st.protocols) L.push('- ' + p.person + ': ' + p.compound + ' ' + (p.dose_mg ? p.dose_mg + 'mg ' : '') + '(' + (p.units || '') + '), ' + daysText(p.weekdays || []) + ' ' + (p.at ? fmtTime(p.at) : p.time) + ', ' + (p.start || 'start TBC') + ' to ' + (p.ongoing && !p.end ? 'ongoing' : p.end || 'end TBC') + ' [' + protoStatus(p)[0] + ']' + (p.note ? ' note: ' + p.note : ''));
+    for (const p of st.protocols) L.push('- ' + p.person + ': ' + p.compound + ' ' + (p.dose_mg ? p.dose_mg + 'mg ' : '') + '(' + (p.units || '') + '), ' + schedText(p) + ' ' + (p.at ? fmtTime(p.at) : p.time) + ', ' + (p.start || 'start TBC') + ' to ' + (p.ongoing && !p.end ? 'ongoing' : p.end || 'end TBC') + ' [' + protoStatus(p)[0] + ']' + (p.note ? ' note: ' + p.note : ''));
     L.push('', 'STOCK:');
     for (const r of st.stock) L.push('- ' + r.compound + ' ' + r.vial + ': ' + (r.sealed || 0) + ' sealed' + (r.vial_mg ? ', open vial ' + (r.open_mg || 0) + 'mg left' : '') + (r.bac ? ', mix with ' + r.bac : '') + (r.mixed_on ? ', mixed ' + r.mixed_on + ', use by ' + useBy(r) : ''));
     L.push('', 'SUPPLY FORECAST:');
@@ -1382,7 +1386,7 @@ textarea.ask { width: 100%; box-sizing: border-box; min-height: 74px; border: 1p
     const r = stockFor(p.compound).find((x) => (x.open_mg || 0) > 0) || [...stockFor(p.compound)].sort((a, b) => ((b.sealed || 0) > 0) - ((a.sealed || 0) > 0) || (b.vial_mg || 0) - (a.vial_mg || 0))[0];
     const last = [...st.doses].filter((d) => d.protocol_id === p.id && !d.skipped).sort((a, b) => (a.day < b.day ? 1 : -1))[0];
     const big = Number.isFinite(units) && units <= 100 ? (() => { const s2 = syringe(units); s2.setAttribute('class', 'syr bigsyr'); s2.style.setProperty('--who', 'var(--' + p.person.toLowerCase() + ')'); return s2; })() : null;
-    const kv = [['Who', p.person], ['Dose', (ed.units || '') + (ed.dose_mg ? ' (' + fmtMg(ed.dose_mg) + ')' : '')], ['When', daysText(p.weekdays || []) + ', ' + (p.at ? fmtTime(p.at) : p.time.toLowerCase())],
+    const kv = [['Who', p.person], ['Dose', (ed.units || '') + (ed.dose_mg ? ' (' + fmtMg(ed.dose_mg) + ')' : '')], ['When', schedText(p) + ', ' + (p.at ? fmtTime(p.at) : p.time.toLowerCase())],
       ['Vial in use', r ? r.vial + (r.vial_mg && parseFloat(r.bac) ? ' mixed with ' + r.bac : '') : 'None recorded'],
       r && r.vial_mg && (r.open_mg || 0) > 0 ? ['Left in vial', fmtMg(r.open_mg)] : null,
       r && useBy(r) ? ['Use by', nice(useBy(r))] : null,
