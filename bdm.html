@@ -10487,7 +10487,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   const _trip=kmTripOf;
   kmTripOf=function(ev){const s=ev.start&&ev.start.dateTime;if(!s||ev.status==="cancelled"||(ev.attendees||[]).some(a=>a.self&&a.responseStatus==="declined"))return null;
     if(isCaravan(ev)){const stops=kmStops(ev);if(!stops.length){const dt=String(s).slice(0,10);const twin=Object.values(kmEv).some(a=>Array.isArray(a)&&a.some(o=>o!==ev&&o&&o.start&&String(o.start.dateTime||"").slice(0,10)===dt&&o.status!=="cancelled"&&isCaravan(o)&&kmStops(o).length&&!(o.attendees||[]).some(x=>x.self&&x.responseStatus==="declined")));if(twin)return null}return {place:stops.length?stops.join(" → "):"Caravan (no addresses in the calendar entry)",stops,what:String(ev.summary||"Caravan"),caravan:true}}
-    return _trip(ev)};
+    const r=_trip(ev);/* Tim, 7 Dec: never claim trips to The Drawing Room (auctions, events) */if(r&&(r.auction||/drawing room/i.test(String(r.place||""))))return null;return r};
   const routeMaps=stops=>{const o=encodeURIComponent(KM_OFFICE);return `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${o}&waypoints=${encodeURIComponent(stops.join("|"))}&travelmode=driving`};
   const tripKey=t=>t.stops&&t.stops.length?"route:"+t.stops.map(kmKey).join("|"):kmKey(t.place);
 
