@@ -10493,7 +10493,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
 
   /* ---------- the calendar, also when the app has no calendar connection ---------- */
   function slimEvents(evs){return (evs||[]).filter(ev=>{try{return ev&&ev.start&&ev.start.dateTime&&!!kmTripOf(ev)}catch(e){return false}}).map(ev=>({id:ev.id||"",iCalUID:ev.iCalUID||"",recurringEventId:ev.recurringEventId||"",summary:String(ev.summary||"").slice(0,160),location:String(ev.location||"").slice(0,200),
-    description:isCaravan(ev)?stripHtml(ev.description).replace(/[ \t]+/g," ").slice(0,900):((KM_ADDR_RE.test(String(ev.location||""))||KM_ADDR_RE.test(String(ev.summary||"")))?"":stripHtml(ev.description||"").replace(/\s+/g," ").trim().slice(0,300)),start:{dateTime:ev.start.dateTime},status:ev.status||"",attendees:(ev.attendees||[]).some(a=>a.self&&a.responseStatus==="declined")?[{self:true,responseStatus:"declined"}]:[]}))}
+    description:isCaravan(ev)?stripHtml(ev.description).replace(/[ \t]+/g," ").slice(0,900):((KM_ADDR_RE.test(String(ev.location||""))||KM_ADDR_RE.test(String(ev.summary||"")))?"":stripHtml(ev.description||"").replace(/\s+/g," ").trim().slice(0,300)),start:{dateTime:ev.start.dateTime},end:{dateTime:(ev.end&&ev.end.dateTime)||""},status:ev.status||"",attendees:(ev.attendees||[]).some(a=>a.self&&a.responseStatus==="declined")?[{self:true,responseStatus:"declined"}]:[]}))}
   const _load=kmLoadEv;
   const fromCache=new Set();window.__kmFromCache=fromCache;
   kmLoadEv=async function(p){
@@ -10524,12 +10524,24 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
     evs.forEach(ev=>{const tr=kmTripOf(ev);if(!tr)return;if(addCal.has(String(ev.id||""))||addCal.has(String(ev.iCalUID||"").replace(/@google\.com$/,"")))return;
       const dt=String(ev.start.dateTime).slice(0,10);if(dt<p.s||dt>p.e)return;const evKey=String(ev.id||ev.iCalUID);const key=tr.caravan?tripKey(tr):kmKey(tr.place);const bk=bookFind(ev,dt);
       let d=null;if(kmOv[evKey])d={km:kmOv[evKey],src:"edited"};else if(tr.auction)d={km:2.8,src:"auction"};else if(bk&&+bk.km>0)d={km:+bk.km,src:"log book"};else d=kmDist(key);
-      out.push({...tr,key,dist:d,evKey,calId:calIdOf(ev),inBook:!!bk||!!saved[evKey],bookKm:bk?+bk.km:(saved[evKey]?+saved[evKey].km:null),hidden:hide.has(evKey),ts:String(ev.start.dateTime),dt,time:new Date(ev.start.dateTime).toLocaleTimeString("en-AU",{timeZone:"Australia/Melbourne",hour:"numeric",minute:"2-digit"}),hhmm:hm(ev.start.dateTime)})});
+      out.push({...tr,key,dist:d,evKey,calId:calIdOf(ev),inBook:!!bk||!!saved[evKey],bookKm:bk?+bk.km:(saved[evKey]?+saved[evKey].km:null),hidden:hide.has(evKey),ts:String(ev.start.dateTime),te:String((ev.end&&ev.end.dateTime)||""),dt,time:new Date(ev.start.dateTime).toLocaleTimeString("en-AU",{timeZone:"Australia/Melbourne",hour:"numeric",minute:"2-digit"}),hhmm:hm(ev.start.dateTime)})});
     kmBookTrips().filter(b=>b.date>=p.s&&b.date<=p.e&&b.source==="Added by hand").forEach(b=>{out.push({place:b.to||b.purpose,what:b.purpose||"Added by hand in the log book",key:"hand-"+b.date+"-"+(b.to||""),dist:{km:+b.km||0,src:"log book"},evKey:"",inBook:true,hidden:false,dt:b.date,time:"",hhmm:"",book:true})});
     adds.forEach(a=>{const stops=(a.stops&&a.stops.length)?a.stops:[a.place];const t={place:stops.join(" → "),stops:stops.length>1?stops:null,what:a.what||"Trip",dt:a.date,time:a.time?hm12(a.time):"",hhmm:a.time||"",ts:a.date+"T"+(a.time||"00:00")};
       const key=stops.length>1?"route:"+stops.map(kmKey).join("|"):kmKey(stops[0]);const d=+a.km>0?{km:+a.km,src:"edited"}:kmDist(key);
       out.push({...t,key,dist:d,evKey:"add:"+a._id,addId:a._id,calId:a.calId||"",calState:a.calId?"done":(a.calState||"pending"),added:true,inBook:!!saved["add:"+a._id],bookKm:saved["add:"+a._id]?+saved["add:"+a._id].km:null,hidden:false})});
-    return kmFixTrips(p,E,out,saved,hide,kmOv).sort((a,b)=>(a.dt+(a.hhmm||"")).localeCompare(b.dt+(b.hhmm||"")))}
+    return kmChain(kmFixTrips(p,E,out,saved,hide,kmOv).sort((a,b)=>(a.dt+(a.hhmm||"")).localeCompare(b.dt+(b.hhmm||""))),kmOv)}
+  /* Tim, 7 Dec: appointments with no gap between them (the next starts when the last ends, or overlaps it) are one run from the office and back */
+  function kmChain(list,kmOv){const ms=x=>{const v=Date.parse(x||"");return isNaN(v)?null:v};const res=[];let cur=null;
+    const can=t=>!t.hidden&&!t.book&&!t.added&&ms(t.ts)!=null&&ms(t.te)!=null&&t.dist?.src!=="edited";
+    const flush=()=>{if(!cur)return;if(cur.length===1){res.push(cur[0]);cur=null;return}
+      const f=cur[0];const allAuc=cur.every(t=>t.auction);const stops=[];const seen=new Set();
+      cur.forEach(t=>(t.stops&&t.stops.length?t.stops:[t.place]).forEach(x=>{const k=kmKey(x);if(k&&!seen.has(k)){seen.add(k);stops.push(x)}}));
+      const what=cur.map(t=>t.what).join(" + ");const key=stops.length>1?"route:"+stops.map(kmKey).join("|"):kmKey(stops[0]);
+      let d=null;if(kmOv&&kmOv[f.evKey])d={km:kmOv[f.evKey],src:"edited"};else if(allAuc)d={km:2.8,src:"auction"};else d=kmDist(key);
+      res.push({...f,place:stops.join(" → "),stops:stops.length>1?stops:null,what,key,dist:d,auction:allAuc,caravan:cur.some(t=>t.caravan),chain:cur.map(t=>t.evKey),chainCal:cur.slice(1).map(t=>t.calId).filter(Boolean),te:cur[cur.length-1].te,inBook:cur.every(t=>t.inBook),bookKm:null});cur=null};
+    list.forEach(t=>{if(!can(t)){flush();res.push(t);return}
+      if(cur){const last=cur[cur.length-1];const endMax=Math.max(...cur.map(x=>ms(x.te)));if(t.dt===last.dt&&ms(t.ts)<=endMax){cur.push(t);return}flush()}
+      cur=[t]});flush();return res}
   kmBuild=function(p){const all=kmAll(p);if(!all)return null;const days={};all.filter(t=>!t.hidden).forEach(t=>{(days[t.dt]=days[t.dt]||[]).push(t)});return Object.keys(days).sort().map(dt=>({dt,trips:days[dt]}))};
   kmMaps=function(a){const o=encodeURIComponent(KM_OFFICE);return `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${o}&waypoints=${encodeURIComponent(String(a).split(" → ").join("|"))}&travelmode=driving`};
 
@@ -10545,7 +10557,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
       return {evKey:t.evKey,addId:t.addId||"",tripId:t.added?"dash-"+t.addId:"dash-"+safeId(t.evKey).slice(0,40),calId:t.added?(t.calId||""):t.calId,date:t.dt,dateSerial:serial(t.dt),time:t.hhmm||"",timeSerial:t.hhmm?serial("1899-12-30",t.hhmm):"",purpose:t.what||"",
         to:route?"Office":String(t.place).slice(0,120),route:route?`${String(t.what||"Run").slice(0,24)} ${shortD(t.dt)}`:"",ret:route?"":"Y",km:Math.round(t.dist.km*10)/10,
         notes:route?"Stops: "+t.stops.join(" → "):(t.added?"Added in the dashboard":(t.dist.src==="edited"?"Km set in the dashboard":"")),inBook:!!t.inBook,bookKm:t.bookKm,edited:t.dist.src==="edited"}});
-    const hides=all.filter(t=>t.hidden&&t.calId).map(t=>({evKey:t.evKey,calId:t.calId,title:String(t.what||"").slice(0,120),inBook:!!t.inBook}));
+    const hides=all.filter(t=>t.hidden&&t.calId).map(t=>({evKey:t.evKey,calId:t.calId,title:String(t.what||"").slice(0,120),inBook:!!t.inBook})).concat(all.filter(t=>!t.hidden&&t.chainCal&&t.chainCal.length&&t.dt<=TODAY).flatMap(t=>t.chainCal.map(c=>({evKey:"",calId:c,title:("Part of one run: "+String(t.what||"")).slice(0,120),inBook:true}))));
     const adds=all.filter(t=>t.added&&!t.calId).map(t=>({addId:t.addId,date:t.dt,time:t.hhmm||"09:00",what:t.what,place:t.place,stops:t.stops||[t.place]}));
     return {periodStart:p.s,periodEnd:p.e,label:kmLbl(p.s,p.e),trips,hides,adds}}
   function kmJob(p){const days=kmBuild(p)||[];let tot=0,n=0;days.forEach(d=>d.trips.forEach(t=>{n++;if(t.dist)tot+=t.dist.km}));tot=Math.round(tot*10)/10;
