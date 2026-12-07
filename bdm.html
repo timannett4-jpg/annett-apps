@@ -6202,7 +6202,7 @@ function kmBuild(p){const evs=kmEv[p.s];if(!Array.isArray(evs))return null;const
   return Object.keys(days).sort().map(dt=>({dt,trips:days[dt].sort((a,b)=>new Date(a.ts||0)-new Date(b.ts||0))}))}
 function kmMaps(a){const o=encodeURIComponent(KM_OFFICE);return `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${o}&waypoints=${encodeURIComponent(a)}&travelmode=driving`}
 function renderKmc(){const dl=$("#kmc");if(!dl||!(dl.open||view==="km"))return;const p=kmPeriod(kmOff);$("#kmPer").textContent=kmLbl(p.s,p.e);$("#kmBook").href=KM_SHEET;$("#kmNext").disabled=kmOff>=0;
-  const ev=kmEv[p.s];if(!ev){$("#kmSub").textContent=mcp?"Loading your calendar…":"Calendar isn't connected on this device.";$("#kmDays").innerHTML="";$("#kmMeasure").innerHTML="";kmLoadEv(p);return}
+  const ev=kmEv[p.s];if(!ev){$("#kmSub").textContent=mcp||!apInit?"Loading your calendar…":"Calendar isn't connected on this device. Showing the copy Claude saves hourly when there is one.";$("#kmDays").innerHTML="";$("#kmMeasure").innerHTML="";kmLoadEv(p);return}
   if(ev.err){$("#kmSub").textContent="Couldn't read your calendar: "+ev.err;return}
   const days=kmBuild(p)||[];let tot=0,gaps=0;const need={};
   days.forEach(d=>d.trips.forEach(t=>{if(t.dist)tot+=t.dist.km;else{gaps++;(need[t.key]=need[t.key]||{place:t.place,n:0}).n++}}));
@@ -9098,7 +9098,10 @@ function renderSky(){const v=$("#v-results");if(!v)return;let k=$("#bdSky");if(!
   const due=()=>{const prev=kmPeriod(-1);return prev};
 
   /* the log as numbers */
-  function kmData(p){const days=kmBuild(p);if(!days)return null;let tot=0,gaps=0,n=0;days.forEach(d=>d.trips.forEach(t=>{n++;if(t.dist)tot+=t.dist.km;else gaps++}));return {days,tot:Math.round(tot*10)/10,gaps,n}}
+  function kmData(p){try{if(window.__kmAll){const all=window.__kmAll(p);if(all){const by={};all.filter(t=>!t.hidden).forEach(t=>{(by[t.dt]=by[t.dt]||[]).push(t)});
+      const days=Object.keys(by).sort().map(dt=>({dt,trips:by[dt].map(t=>({time:t.time||"",what:t.what||"",place:t.stops&&t.stops.length>1?"Office → "+t.stops.join(" → ")+" → Office":(t.place||""),dist:t.dist}))}));
+      let tot=0,gaps=0,n=0;days.forEach(d=>d.trips.forEach(t=>{n++;if(t.dist)tot+=t.dist.km;else gaps++}));return {days,tot:Math.round(tot*10)/10,gaps,n}}}}catch(e){}
+    const days=kmBuild(p);if(!days)return null;let tot=0,gaps=0,n=0;days.forEach(d=>d.trips.forEach(t=>{n++;if(t.dist)tot+=t.dist.km;else gaps++}));return {days,tot:Math.round(tot*10)/10,gaps,n}}
 
   /* PDF */
   const pdfSafe=s=>String(s||"").replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[→←]/g,"-").replace(/[^\x20-\x7E -ÿ–—]/g,"");
@@ -9164,7 +9167,15 @@ function renderSky(){const v=$("#v-results");if(!v)return;let k=$("#bdSky");if(!
     if(b)b.remove();const data=kmData(p);const s=document.createElement("div");s.className="kmsend";
     s.innerHTML=`<div class="row"><button class="btn ${sendArm?"warn":"primary"}" data-kmsend="1">${sendArm?"Tap again to send":"✓ Confirm & send to Finance"}</button><button class="link" data-kmlodge="1">Already lodged it another way</button></div>
      <span class="st">${esc(sendState||`Makes a PDF of this log and posts it in the km thread in #tim-coaching-and-development, tagging Finance Team${data?` · ${data.tot.toFixed(1)} km`:""}${data&&data.gaps?` · ${data.gaps} trip${data.gaps===1?"":"s"} still to measure first`:""}`)}</span>`;el.appendChild(s)}
-  {const _r=renderKmc;renderKmc=function(){const x=_r.apply(this,arguments);try{decoratePay()}catch(e){}return x}}
+  function pdfRow(){const el=$("#kmPay");if(!el)return;let r=$("#kmPdfRow");if(!r){r=document.createElement("div");r.id="kmPdfRow";r.className="kmsend";el.appendChild(r)}else if(r.parentNode!==el||el.lastElementChild!==r)el.appendChild(r);
+    const p=kmPeriod(kmOff),data=(()=>{try{return kmData(p)}catch(e){return null}})();
+    r.innerHTML=`<div class="row"><button class="btn ghost" data-kmpdf="1" ${data?"":"disabled"}>Download the PDF report</button><span class="st">${data?`${esc(kmLbl(p.s,p.e))} · ${data.tot.toFixed(1)} km · ${data.n} trip${data.n===1?"":"s"}${data.gaps?` · ${data.gaps} not measured yet`:""}. The same PDF Finance gets.`:"Waiting for this fortnight's trips."}</span></div>`}
+  document.addEventListener("click",async e=>{const b=e.target.closest("[data-kmpdf]");if(!b)return;e.preventDefault();e.stopPropagation();const p=kmPeriod(kmOff);const data=kmData(p);if(!data){toast("Still loading your trips");return}
+    b.disabled=true;b.textContent="Making the PDF…";try{const bytes=await makePdf(p,data);const name=`KM log - Tim Annett - ${kmLbl(p.s,p.e)} ${p.e.slice(0,4)}.pdf`.replace(/\s+/g," ");const blob=new Blob([bytes],{type:"application/pdf"});
+      let ok=false;if(downloadsCap){try{await downloadsCap.save({filename:name,data:blob});ok=true}catch(er){if(er&&er.code==="declined"){ok=true}}}
+      if(!ok){const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+      toast("KM report ready: "+data.tot.toFixed(1)+" km")}catch(er){toast("Couldn't make the PDF: "+((er&&er.message)||"error"))}b.disabled=false;b.textContent="Download the PDF report"},true);
+  {const _r=renderKmc;renderKmc=function(){const x=_r.apply(this,arguments);try{decoratePay()}catch(e){}try{pdfRow()}catch(e){}return x}}
   document.addEventListener("click",e=>{const b=e.target.closest("[data-kmsend],[data-kmdrive]");if(!b)return;e.stopPropagation();sendToFinance(kmPeriod(kmOff),b,b.dataset.kmdrive?"drive":"slack")},true);
 
   /* 9:30am payday Monday pop-up */
@@ -10331,6 +10342,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   $("#addBtn").hidden=!canWrite;
   try{sampleFn=await window.claude.use("sample")}catch{sampleFn=null}
   try{mcp=await window.claude.use("mcp")}catch{mcp=null}
+  if(mcp)setTimeout(()=>{try{const fc=window.__kmFromCache;if(fc)fc.forEach(k=>{delete kmEv[k]});if(fc)fc.clear();Object.keys(kmEv).forEach(k=>{if(kmEv[k]&&kmEv[k].err)delete kmEv[k]});renderKmc()}catch(e){}},0);
   $("#propDraft").hidden=!mcp;$("#propSend").hidden=!mcp;
   try{downloadsCap=await window.claude.use("downloads")}catch{downloadsCap=null}
   $("#qc").hidden=!(sampleFn&&canWrite);
@@ -10466,7 +10478,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   const STOP_RE=/^(?:lots?\s*)?\d+[a-z]?(?:\s*[\/&-]\s*\d+[a-z]?)*\s+[a-z]/i;
   function kmStops(ev){const od=stripHtml(ev.description||"").replace(/\s+/g," ").trim();if(OFFICE_RUN.test(od)){const body=od.replace(/^\s*office to\s+/i,"").replace(/[,.]?\s*(?:and\s+)?back to (?:the )?office\.?\s*$/i,"");const seen=new Set(),out=[];body.split(/\s+to\s+/i).map(x=>x.replace(/[,.\s]+$/,"").trim()).filter(Boolean).forEach(x=>{const k=kmKey(x);if(k&&!seen.has(k)){seen.add(k);out.push(x)}});if(out.length)return out}
     const raw=String(ev.location||"")+"\n"+stripHtml(ev.description||"");const out=[],seen=new Set();
-    raw.split(/\n|;|•|→|\|/).forEach(line=>{let l=line.replace(/\s+/g," ").trim().replace(/^\d{1,2}[.)]\s+(?=\d)/,"");
+    raw.split(/\n|;|•|→|\|/).forEach(line=>{let l=line.replace(/\s+/g," ").trim().replace(/^\d{1,2}[.)]\s+(?=\d)/,"").replace(/^(?:approx\.?\s*|~\s*)?\d{1,2}(?:[:.]\d{2}(?:\s*\/\s*\d{1,2}(?:[:.]\d{2})?)?\s*(?:am|pm)?\s*(?:ish)?|\s*(?:am|pm)\s*(?:ish)?|\s*ish)\s*[-–—:]+\s*(?=(?:lots?\s*)?\d)/i,"").replace(/\bK\.?\s?Flat\b/i,"Kangaroo Flat").replace(/\bG\.?\s?(?:Square|Sq)\b/i,"Golden Square");
       if(!STOP_RE.test(l)||/^\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(l)||/^\d{4}\b/.test(l))return;
       l=l.split(/\s+[-–—]\s+|\s*\(/)[0].replace(/[,.\s]+$/,"").trim().slice(0,80);
       const k=kmKey(l);if(!k||seen.has(k))return;seen.add(k);out.push(l)});
@@ -10474,7 +10486,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   const OFFICE_RUN=/^\s*office to\s+.+\s+to\s+.+/i;const isCaravan=ev=>/caravan/i.test(String(ev.summary||""))||OFFICE_RUN.test(stripHtml(ev.description||"").replace(/\s+/g," ").trim());
   const _trip=kmTripOf;
   kmTripOf=function(ev){const s=ev.start&&ev.start.dateTime;if(!s||ev.status==="cancelled"||(ev.attendees||[]).some(a=>a.self&&a.responseStatus==="declined"))return null;
-    if(isCaravan(ev)){const stops=kmStops(ev);return {place:stops.length?stops.join(" → "):"Caravan (no addresses in the calendar entry)",stops,what:String(ev.summary||"Caravan"),caravan:true}}
+    if(isCaravan(ev)){const stops=kmStops(ev);if(!stops.length){const dt=String(s).slice(0,10);const twin=Object.values(kmEv).some(a=>Array.isArray(a)&&a.some(o=>o!==ev&&o&&o.start&&String(o.start.dateTime||"").slice(0,10)===dt&&o.status!=="cancelled"&&isCaravan(o)&&kmStops(o).length&&!(o.attendees||[]).some(x=>x.self&&x.responseStatus==="declined")));if(twin)return null}return {place:stops.length?stops.join(" → "):"Caravan (no addresses in the calendar entry)",stops,what:String(ev.summary||"Caravan"),caravan:true}}
     return _trip(ev)};
   const routeMaps=stops=>{const o=encodeURIComponent(KM_OFFICE);return `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${o}&waypoints=${encodeURIComponent(stops.join("|"))}&travelmode=driving`};
   const tripKey=t=>t.stops&&t.stops.length?"route:"+t.stops.map(kmKey).join("|"):kmKey(t.place);
@@ -10483,14 +10495,17 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   function slimEvents(evs){return (evs||[]).filter(ev=>{try{return ev&&ev.start&&ev.start.dateTime&&!!kmTripOf(ev)}catch(e){return false}}).map(ev=>({id:ev.id||"",iCalUID:ev.iCalUID||"",recurringEventId:ev.recurringEventId||"",summary:String(ev.summary||"").slice(0,160),location:String(ev.location||"").slice(0,200),
     description:isCaravan(ev)?stripHtml(ev.description).replace(/[ \t]+/g," ").slice(0,900):((KM_ADDR_RE.test(String(ev.location||""))||KM_ADDR_RE.test(String(ev.summary||"")))?"":stripHtml(ev.description||"").replace(/\s+/g," ").trim().slice(0,300)),start:{dateTime:ev.start.dateTime},status:ev.status||"",attendees:(ev.attendees||[]).some(a=>a.self&&a.responseStatus==="declined")?[{self:true,responseStatus:"declined"}]:[]}))}
   const _load=kmLoadEv;
+  const fromCache=new Set();window.__kmFromCache=fromCache;
   kmLoadEv=async function(p){
-    if(!live()){const c=kmCal[p.s];if(c&&Array.isArray(c.events)&&!kmEv[p.s]){kmEv[p.s]=c.events;setTimeout(()=>{try{renderKmc()}catch(e){}},0)}return}
+    if(!live()){const c=kmCal[p.s];if(c&&Array.isArray(c.events)&&!kmEv[p.s]){kmEv[p.s]=c.events;fromCache.add(p.s);setTimeout(()=>{try{renderKmc()}catch(e){}},0)}return}
+    if(fromCache.has(p.s)||(kmEv[p.s]&&kmEv[p.s].err&&!kmLoading[p.s])){delete kmEv[p.s];fromCache.delete(p.s)}
     await _load(p);
+    {const r=kmEv[p.s];if(r&&r.err){const c=kmCal[p.s];if(c&&Array.isArray(c.events)){kmEv[p.s]=c.events;fromCache.add(p.s);lastErr[p.s]="Live calendar read failed ("+r.err+"). Showing the copy saved "+new Date(c.at||Date.now()).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+". Tap Re-check calendar to try again.";setTimeout(()=>{try{renderKmc()}catch(e){}},0)}}}
     try{const evs=kmEv[p.s];if(Array.isArray(evs)&&db&&canWrite&&p.s>=kmPeriod(-1).s){const slim=slimEvents(evs);const sig=JSON.stringify(slim);const old=kmCal[p.s];
       if(!old||JSON.stringify(old.events)!==sig)await db.collection("kmcal").doc(p.s).set({periodStart:p.s,periodEnd:p.e,events:slim,at:nowIso(),by:"dashboard"})}}catch(e){}};
   document.addEventListener("click",async e=>{const b=e.target.closest("#kmRecheck");if(!b)return;if(!mcp){toast("No calendar connection here");return}b.disabled=true;b.textContent="Checking…";
     try{const p=kmPeriod(kmOff);const r=await mcp.callTool("Google Calendar","list_events",{startTime:p.s+"T00:00:00",endTime:addDays(p.e,1)+"T00:00:00",timeZone:"Australia/Melbourne",orderBy:"startTime",pageSize:250},{cache:{staleTime:0}});
-      const pl=r&&(r.payload||r.structuredContent)||{};kmEv[p.s]=pl.events||[];
+      const pl=r&&(r.payload||r.structuredContent)||{};kmEv[p.s]=pl.events||[];fromCache.delete(p.s);lastErr[p.s]="";
       try{if(db&&canWrite&&p.s>=kmPeriod(-1).s)await db.collection("kmcal").doc(p.s).set({periodStart:p.s,periodEnd:p.e,events:slimEvents(kmEv[p.s]),at:nowIso(),by:"dashboard"})}catch(e2){}
       renderKmc();toast("Calendar re-checked")}
     catch(err){toast("Couldn't read the calendar. Try again.")}finally{b.disabled=false;b.textContent="Re-check calendar"}});
@@ -10501,6 +10516,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   function bookFind(ev,dt){const book=kmBookTrips();const id=String(ev.id||""),ic=String(ev.iCalUID||"");
     return book.find(b=>{const e=String(b.eventId||"");if(!e)return false;if(ev.recurringEventId)return e===id+"@google.com"||e===id||(e===ic&&b.date===dt);return e===ic||e===id||e===id+"@google.com"})}
   const editsFor=p=>Object.values(kmEdits).filter(x=>x&&x.periodStart===p.s);
+  window.__kmAll=p=>kmAll(p);
   function kmAll(p){const evs=kmEv[p.s];if(!Array.isArray(evs))return null;const E=editsFor(p);
     const hide=new Set(E.filter(x=>x.kind==="hide"&&!x.off).map(x=>x.evKey)),kmOv={};E.filter(x=>x.kind==="km"&&+x.km>0).forEach(x=>{kmOv[x.evKey]=+x.km});
     const adds=E.filter(x=>x.kind==="add"&&!x.off),addCal=new Set(adds.map(a=>a.calId).filter(Boolean).map(c=>String(c).replace(/@google\.com$/,"")));
@@ -10705,7 +10721,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
   /* ---------- live data ---------- */
   {const t=setInterval(()=>{if(!db||!db.collection)return;clearInterval(t);
     db.collection("kmedits").onSnapshot(s=>{kmEdits={};s.docs.forEach(d=>{const v=d.data();if(v)kmEdits[d.id]={...v,_id:d.id}});renderKmc();autoSave()},()=>{});
-    db.collection("kmcal").onSnapshot(s=>{kmCal={};s.docs.forEach(d=>{kmCal[d.id]=d.data()});if(!live()){Object.keys(kmCal).forEach(k=>{if(Array.isArray(kmCal[k].events))kmEv[k]=kmCal[k].events})}renderKmc();autoSave()},()=>{});
+    db.collection("kmcal").onSnapshot(s=>{kmCal={};s.docs.forEach(d=>{kmCal[d.id]=d.data()});if(!live()){Object.keys(kmCal).forEach(k=>{if(Array.isArray(kmCal[k].events)){kmEv[k]=kmCal[k].events;fromCache.add(k)}})}renderKmc();autoSave()},()=>{});
     db.collection("kmqueue").onSnapshot(s=>{kmQueue={};s.docs.forEach(d=>{kmQueue[d.id]=d.data()});renderKmc()},()=>{});
     db.collection("kmsaved").onSnapshot(s=>{kmSaved={};s.docs.forEach(d=>{kmSaved[d.id]=d.data()});renderKmc()},()=>{});
     db.doc("meta/kmClaim").onSnapshot(s=>{kmClaimDoc=s.exists?s.data():{};setTimeout(()=>{renderKmc();autoSave()},80)},()=>{});
