@@ -4029,13 +4029,13 @@ function markBriefSeen(){try{localStorage.setItem("briefSeen",latestBriefKey())}
 function renderBriefNew(){let seen="";try{seen=localStorage.getItem("briefSeen")||""}catch{};const k=latestBriefKey();$("#briefNew").hidden=!k||k===seen||view==="briefs"}
 $("#bSlot").addEventListener("click",e=>{const b=e.target.closest("button[data-s]");if(!b||b.disabled)return;bSlot=b.dataset.s;renderBriefs()});
 $("#briefBody").addEventListener("change",async e=>{const n=e.target.closest("[data-note]");if(!n||!db)return;const id=n.dataset.note;
-  try{await db.collection("briefticks").doc(id).update({note:n.value.trim().slice(0,300),at:new Date().toISOString()});toast("Note saved")}catch{toast("Couldn't save the note")}});
+  try{await db.collection("briefticks").doc(id).update({note:n.value.trim().slice(0,300),at:new Date().toISOString()});const q=bDate===TODAY&&typeof clIn==="function"&&clIn(id)?mqFromCl(id,n.value.trim().slice(0,300)):null;if(q){await mqPut(id,Object.assign(q,{via:mcp?"dashboard":"app"}));toast("Note saved · goes to monday")}else toast("Note saved")}catch{toast("Couldn't save the note")}});
 $("#briefBody").addEventListener("click",async e=>{const c=e.target.closest("[data-cb]");if(!c||c.disabled||!db||!canWrite||!bDate)return;const on=c.dataset.cb==="1";try{await db.collection("callblock").doc(bDate).set({on,at:new Date().toISOString(),by:"tim"});cblock[bDate]={on};renderBriefs();toast(on?"Call block on":"No call block: calls carry over")}catch{toast("Couldn't save. Try again.")}});
 $("#briefBody").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches("[data-note]"))e.target.blur()});
 $("#bDate").addEventListener("change",e=>{bDate=e.target.value;bSlot="morning";renderBriefs()});
 function findBriefItem(id){const b=briefs.find(x=>x.date===bDate&&x.slot===bSlot);for(const s of (b&&b.sections)||[])for(const i of s.items||[])if(i.id===id)return {item:i,b};return null}
 $("#briefBody").addEventListener("click",async e=>{const tb=e.target.closest("[data-tick]");if(tb&&!tb.disabled&&db&&canWrite){const id=tb.dataset.tick;const ref=db.collection("briefticks").doc(id);
-    try{if(dticks[id]&&(!dticks[id].date||dticks[id].date===bDate)){await ref.delete();if(bDate===TODAY&&typeof clIn==="function"&&clIn(id))await prBump("calls",-1);toast("Unticked")}else{const f=findBriefItem(id);await ref.set({at:new Date().toISOString(),note:"",title:(f&&f.item.title)||"",date:bDate,slot:bSlot,by:"tim"});const cl=bDate===TODAY&&typeof clIn==="function"&&clIn(id);if(cl)await prBump("calls",1);toast(cl?"Ticked · counted as a call":"Ticked · your deals update within the hour")}}catch{toast("Couldn't save the tick. Try again.")}return}
+    try{if(dticks[id]&&(!dticks[id].date||dticks[id].date===bDate)){await ref.delete();if(bDate===TODAY&&typeof clIn==="function"&&clIn(id)){await prBump("calls",-1);await mqDrop(id)}toast("Unticked")}else{const f=findBriefItem(id);await ref.set({at:new Date().toISOString(),note:"",title:(f&&f.item.title)||"",date:bDate,slot:bSlot,by:"tim"});const cl=bDate===TODAY&&typeof clIn==="function"&&clIn(id);if(cl){await prBump("calls",1);const q=mqFromCl(id,"");if(q)await mqPut(id,Object.assign(q,{via:mcp?"dashboard":"app"}))}toast(cl?"Ticked · counted as a call":"Ticked · your deals update within the hour")}}catch{toast("Couldn't save the tick. Try again.")}return}
   const m=e.target.closest("[data-more]");if(!m)return;const x=$("#"+m.dataset.more+"-x");if(x){x.hidden=!x.hidden;m.textContent=x.hidden?`Show ${m.dataset.n} more`:"Show fewer"}});
 
 function itemHtml(d,extra,btns){
@@ -8102,7 +8102,7 @@ function clSection(){const L=clItems();if(!L.length)return"";const done=L.filter
     const noteBox=ok&&!via&&canWrite?`<input type="text" class="clnote" data-clnote="${esc(it.id)}" value="${esc((dticks[it.id]||{}).note||"")}" placeholder="What happened? (optional)" maxlength="300" aria-label="Note">`:"";
     return `<div class="cvr${ok?" done":""}" data-clid="${esc(it.id)}" ${d&&!ok?`data-open="${esc(d.id)}"`:""}><div class="cvw"><b>${ok?"✓ ":""}${esc(it.title||"")}</b>${it.reason?`<span class="sub2">${esc(it.reason)}</span>`:""}${ph?`<span class="cvph">${esc(ph)}</span>`:""}${it.text?`<span class="sub2">${esc(it.text)}</span>`:""}${nt&&(via||!canWrite)?`<span class="sub2">${esc(nt)}</span>`:""}${noteBox}</div><div class="cvb">${tel&&!ok?`<a class="btn primary cvcall" href="tel:${esc(tel)}" data-stop>Call</a>`:""}${btns}</div></div>`}).join("")}</section>`}
 async function clToggle(id,title){if(!db||!canWrite)return;const ref=db.collection("briefticks").doc(id);const was=dticks[id]&&(!dticks[id].date||dticks[id].date===TODAY);
-  try{if(was){await ref.delete();delete dticks[id];await prBump("calls",-1);toast("Unticked")}else{const doc={at:new Date().toISOString(),note:"",title:title||"",date:TODAY,slot:"morning",by:"tim"};await ref.set(doc);dticks[id]=doc;await prBump("calls",1);toast("Ticked · counted as a call")}}catch(e){toast("Couldn't save. Try again.")}}
+  try{if(was){await ref.delete();delete dticks[id];await prBump("calls",-1);toast("Unticked");await mqDrop(id)}else{const doc={at:new Date().toISOString(),note:"",title:title||"",date:TODAY,slot:"morning",by:"tim"};await ref.set(doc);dticks[id]=doc;await prBump("calls",1);toast("Ticked · counted as a call");const q=mqFromCl(id,"");if(q)await mqPut(id,Object.assign(q,{via:mcp?"dashboard":"app"}))}}catch(e){toast("Couldn't save. Try again.")}}
 async function clAdd(id){const it=clItems().find(x=>x.id===id);if(!it||!db||!canWrite)return;const parts=String(it.title||"").split(/\s+[–-]\s+/);const owner=(parts[0]||"").trim();const address=(parts.slice(1).join(" - ")||"Address TBC").trim();
   const m=id.match(/^m(\d+)$/);const now=new Date().toISOString();const did=m?"nb-"+m[1]:"cl-"+id.replace(/[^a-z0-9]/gi,"").toLowerCase();
   const deal={address,owner,ownerPhone:it.phone||"",mgmtType:"New business",source:"Call list",notes:[it.reason,`Added from the call list ${fmtD(TODAY)}.`].filter(Boolean).join(" "),lost:false,addedBy:"tim",createdAt:now,updatedAt:now,refs:["call:"+id].concat(m?["monday:"+m[1]]:[])};
@@ -8117,7 +8117,7 @@ async function clAdd(id){const it=clItems().find(x=>x.id===id);if(!it||!db||!can
     if(iid)await db.collection("deals").doc(did).update({refs:deal.refs.concat(["monday:"+iid])});
     toast(iid?(found?"Added · linked to its monday item":"Added to your dashboard and monday"):"Added to your dashboard. monday didn't confirm.")}catch(e){toast("Added to your dashboard. monday didn't update.")}}
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-cladd]");if(!b)return;e.stopPropagation();b.disabled=true;b.textContent="Adding…";await clAdd(b.dataset.cladd);setTimeout(()=>{try{renderCallsView()}catch(x){}},800)},true);
-document.addEventListener("change",async e=>{const n=e.target.closest("[data-clnote]");if(!n||!db)return;const id=n.dataset.clnote;try{await db.collection("briefticks").doc(id).update({note:n.value.trim().slice(0,300),at:new Date().toISOString()});if(dticks[id])dticks[id].note=n.value.trim();toast("Note saved")}catch{toast("Couldn't save the note")}});
+document.addEventListener("change",async e=>{const n=e.target.closest("[data-clnote]");if(!n||!db)return;const id=n.dataset.clnote;try{await db.collection("briefticks").doc(id).update({note:n.value.trim().slice(0,300),at:new Date().toISOString()});if(dticks[id])dticks[id].note=n.value.trim();toast("Note saved · goes to monday");const q=mqFromCl(id,n.value.trim().slice(0,300));if(q)await mqPut(id,Object.assign(q,{via:mcp?"dashboard":"app"}))}catch{toast("Couldn't save the note")}});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-clt]");if(!b)return;e.stopPropagation();b.disabled=true;const it=clItems().find(x=>x.id===b.dataset.clt);await clToggle(b.dataset.clt,it&&it.title);try{renderCallsView()}catch(x){}},true);
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-cvo],[data-cb],[data-prb],[data-cvg],[data-cvtask]");if(!b){const r=e.target.closest("#v-calls .cvr[data-open]");if(r&&!e.target.closest("a,button,details"))openDeal(r.dataset.open);return}if(!b.closest("#v-calls"))return;e.stopPropagation();
   if(b.dataset.cvg){cvOpen[b.dataset.cvg]=b.getAttribute("aria-expanded")==="false";try{localStorage.setItem("cvOpen",JSON.stringify(cvOpen))}catch{}renderCallsView();return}
@@ -8146,6 +8146,47 @@ function cvAsk(d,o,row){cvPend={id:d.id,o,row};document.querySelectorAll("#v-cal
   el.innerHTML=`<div class="qnh"><b>${esc(CV_LBL[o])} · ${esc(String(d.address||"").split(",")[0])}</b><button class="x" data-cvnx aria-label="Cancel">×</button></div><textarea id="qnText" rows="3" placeholder="What was said? (optional)"></textarea><div class="qna"><span class="sub2">${sl?"Posts once to Burnie's Slack thread when you save":"Saved to the deal timeline (no Slack)"}</span><button class="btn ghost" data-cvnskip>No notes</button><button class="btn primary" data-cvnsave>Save${sl?" & post":""}</button></div>`;
   el.hidden=false;setTimeout(()=>{const t=$("#qnText");t&&t.focus()},50)}
 /* call-list rows: an outcome also ticks the item off today's list (the call itself is counted from the logged call) */
+
+/* ===== v193 (Tim, 9 Dec): every call marked as called puts the notes into the monday item's Updates and sets "Last Contacted"; no item yet = one is created in Generic Leads. Queued in "mondaycalls": the dashboard sends straight away, the app's go when Claude next syncs. ===== */
+const NBT_LASTC="date_mm9wavhy",NBT_GENERIC="group_mm641j7n";
+let mq={},mqBusy=false,mqT=null;
+const mqId=(date,key)=>(String(date)+"_"+String(key)).replace(/[^A-Za-z0-9_\-.~:@+]/g,"-").slice(0,150);
+function mqSplit(title){const parts=String(title||"").split(/\s+[–-]\s+/);return {owner:(parts[0]||"").trim(),address:(parts.slice(1).join(" - ")||"").trim()}}
+async function mqPut(key,data){if(!db||!canWrite)return;const date=data.date||TODAY;const ref=db.collection("mondaycalls").doc(mqId(date,key));
+  try{let old=null;try{const g=await ref.get();old=g&&g.exists?g.data():null}catch(e){old=mq[mqId(date,key)]||null}
+    const doc=Object.assign({},old||{},data,{key:String(key),date,updatedAt:new Date().toISOString(),by:"tim"});
+    if(old&&old.state==="done")doc.state=(String(doc.note||"")!==String(old.postedNote||""))?"queued":"done";else doc.state="queued";
+    if(!old)doc.at=doc.updatedAt;await ref.set(doc);mq[mqId(date,key)]=doc}catch(e){}
+  mqSoon()}
+async function mqDrop(key,date){if(!db||!canWrite)return;const id=mqId(date||TODAY,key);try{const ref=db.collection("mondaycalls").doc(id);const g=await ref.get();if(g&&g.exists&&g.data().state!=="done"){await ref.delete();delete mq[id]}}catch(e){}}
+function mqClItem(id){try{return (typeof clItems==="function"?clItems():[]).find(x=>x.id===id)||null}catch(e){return null}}
+function mqFromCl(id,note){const it=mqClItem(id);if(!it)return null;const d=typeof clDeal==="function"?clDeal(it):null;const sp=mqSplit(it.title);
+  return {clId:id,dealId:d?d.id:"",title:it.title||"",owner:(d&&d.owner)||sp.owner,address:(d&&d.address)||sp.address,phone:it.phone||(d&&d.ownerPhone)||"",reason:it.reason||"",outcome:"called",outcomeTxt:"Called",note:note==null?((dticks[id]||{}).note||""):note}}
+function mqSoon(){clearTimeout(mqT);mqT=setTimeout(mqRun,95000)}
+async function mqItem(q){if(q.itemId)return {id:String(q.itemId),made:false};const d=q.dealId?deals.find(x=>x.id===q.dealId):null;
+  let id=d?nbtItem(d):"";if(!id){const m=/^m(\d+)$/.exec(q.clId||"");if(m)id=m[1]}
+  if(!id&&q.clId){const dd=deals.find(x=>(x.refs||[]).includes("call:"+q.clId));if(dd)id=nbtItem(dd)}
+  const addr=String(q.address||"").trim();if(!id&&addr&&!/^address tbc$/i.test(addr)){try{id=await findNbtItem(addr)}catch(e){}}
+  if(id)return {id,made:false};
+  const nm=String(q.owner||"").split(/\s+/).filter(Boolean);const cv={multiple_person_mm66jxs2:{personsAndTeams:[{id:TIM_MONDAY,kind:"person"}]},date_mm27k3s9:{date:q.date||TODAY},color_mm27v32a:{label:"Lead Intake"},text_mm5w3a07:nm[0]||"",text_mm5wf67f:nm.slice(1).join(" "),text_mm5ws37r:("Added from Tim's call list"+(q.reason?": "+q.reason:"")).slice(0,250)};
+  const ph=String(q.phone||"").replace(/[^\d+]/g,"");if(ph)cv.text_mm284ef2=ph;
+  const r=gmPay(await mcp.callTool("monday.com","create_item",{boardId:NBT,groupId:NBT_GENERIC,name:(addr&&!/^address tbc$/i.test(addr)?addr:(q.owner||q.title||"Call list contact")).slice(0,250),columnValues:JSON.stringify(cv),createLabelsIfMissing:false}));
+  const nid=String((r&&(r.item_id||r.id||(r.item||{}).id))||((JSON.stringify(r).match(/"(?:item_)?id"\s*:\s*"?(\d{8,})/)||[])[1]||""));if(!nid)throw new Error("monday didn't return the new item");
+  if(d){try{await db.collection("deals").doc(d.id).update({refs:(d.refs||[]).concat(["monday:"+nid]),updatedAt:new Date().toISOString()})}catch(e){}}
+  return {id:nid,made:true}}
+async function mqOne(id,q){const ref=db.collection("mondaycalls").doc(id);
+  try{const it=await mqItem(q);const when=fmtD(q.date||TODAY);
+    let body="";if(!q.dateOnly){if(!q.postedAt){body=`<p><strong>Call ${esc(when)}</strong> (from Tim's ${q.via==="app"?"app":"dashboard"})</p><p>${esc(q.outcomeTxt||"Called")}</p>`+(q.note?`<p>Call notes: ${esc(q.note)}</p>`:"")}
+      else if(q.note&&q.note!==q.postedNote)body=`<p><strong>Call notes ${esc(when)}</strong> (added after the call)</p><p>${esc(q.note)}</p>`}
+    if(body)await mcp.callTool("monday.com","create_update",{itemId:+it.id,body});
+    await mcp.callTool("monday.com","change_item_column_values",{boardId:NBT,itemId:+it.id,columnValues:JSON.stringify({[NBT_LASTC]:{date:q.date||TODAY}})});
+    const done=Object.assign({},q,{state:"done",itemId:it.id,madeItem:!!(q.madeItem||it.made),postedNote:q.note||"",postedAt:new Date().toISOString(),err:""});await ref.set(done);mq[id]=done;return true}
+  catch(e){const er=(e&&e.code?mcpErr(e,"monday.com"):(e&&e.message)||"error");try{await ref.update({state:"error",err:String(er).slice(0,200),errAt:new Date().toISOString()})}catch(x){}return false}}
+async function mqRun(){if(mqBusy||!mcp||!db||!canWrite)return;mqBusy=true;let n=0,bad=0;
+  try{const now=Date.now();for(const [id,q] of Object.entries(mq)){if(!q||q.state!=="queued")continue;if(now-Date.parse(q.updatedAt||q.at||0)<90000){mqSoon();continue}
+      if(await mqOne(id,q))n++;else bad++}}finally{mqBusy=false}
+  if(n)toast(`monday updated: ${n} call${n===1?"":"s"} (notes + Last Contacted)`);if(bad)toast(`${bad} call${bad===1?"":"s"} couldn't reach monday. Claude will retry on the next sync.`)}
+{const t=setInterval(()=>{if(!db||!db.collection)return;clearInterval(t);db.collection("mondaycalls").onSnapshot(s=>{mq={};s.docs.forEach(d=>{mq[d.id]=d.data()});mqSoon()},()=>{});setInterval(()=>{try{mqRun()}catch(e){}},120000)},700)}
 async function clMarkFromOutcome(p,txt){try{const row=p&&p.row;const clid=row&&row.dataset&&row.dataset.clid;if(!clid||!db||!canWrite)return;const it=(typeof clItems==="function"?clItems():[]).find(x=>x.id===clid);
   const doc={at:new Date().toISOString(),note:[CV_LBL[p.o],txt].filter(Boolean).join(": "),title:(it&&it.title)||"",date:TODAY,slot:"morning",by:"tim",via:"outcome"};await db.collection("briefticks").doc(clid).set(doc);dticks[clid]=doc}catch(e){}}
 async function cvCommit(withNote,over){const p=cvPend;if(!p)return;{const t0=over!=null?String(over).trim():withNote?(($("#qnText")||{}).value||"").trim():"";clMarkFromOutcome(p,t0)}const d=deals.find(x=>x.id===p.id);if(!d)return;const txt=over!=null?String(over).trim():withNote?(($("#qnText")||{}).value||"").trim():"";const el=$("#quickNote")||document.createElement("div");
@@ -8158,7 +8199,7 @@ async function cvCommit(withNote,over){const p=cvPend;if(!p)return;{const t0=ove
       else await leadOutcome(d.id,p.o);
       if(txt)await db.collection("activity").add({dealId:d.id,type:"note",text:"Call notes: "+txt,at:new Date().toISOString(),by:"tim"});
       if(p.o==="spoke")await nbtSetStatus(d,NBT_OUTCOME.spoke);
-      if(p.o!=="booked"){const line=NBT_OUT_TXT[p.o]||"";if(line||txt)await postNbtUpdate(d,"Call",[line,txt?"Call notes: "+txt:""].filter(Boolean).join("\n"))}}
+      {const clid=p.row&&p.row.dataset&&p.row.dataset.clid;await mqPut("d-"+d.id,{dealId:d.id,clId:clid||"",title:(d.owner||"")+" – "+(d.address||""),owner:d.owner||"",address:d.address||"",phone:d.ownerPhone||"",outcome:p.o,outcomeTxt:NBT_OUT_TXT[p.o]||CV_LBL[p.o]||"Called",note:txt,dateOnly:p.o==="booked",via:mcp?"dashboard":"app"})}}
     finally{cvMute=false}
     if(p.o==="booked"){if(txt)toast("Note saved. Now pick the appraisal time");await leadOutcome(d.id,"booked");return}
     let m="";const out=cvCap[0]||"";if(slackRef(d)&&(out||txt))m=await slackReply(d,[out,txt?`Call notes: ${txt}`:""].filter(Boolean).join("\n"));
