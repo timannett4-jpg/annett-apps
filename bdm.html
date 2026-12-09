@@ -8098,7 +8098,7 @@ function clDone(it){const t=dticks[it.id];return !!(t&&(!t.date||t.date===TODAY)
 function clSection(){const L=clItems();if(!L.length)return"";const done=L.filter(clDone).length;
   return `<section class="card cvg cvcl" data-cvk="cl"><div class="cvgh"><b>Today's call list</b><span class="pill">${done}/${L.length}</span><span class="sub2">From this morning's brief · tick each call and it counts in Calls above</span></div>${L.map(it=>{const d=clDeal(it),ok=clDone(it),ph=String(it.phone||"");const tel=/^[0-9 +]{8,16}$/.test(ph)?ph.replace(/ /g,""):"";const nt=ok&&dticks[it.id]&&dticks[it.id].note;
     const via=ok&&dticks[it.id]&&dticks[it.id].via==="outcome";
-    const btns=!canWrite?"":ok?(via?"":`<button class="btn ghost" data-clt="${esc(it.id)}">Undo</button>`):d?[["spoke","Spoke","ok"],["noanswer","No answer","ghost"],["callback","Call back","ghost"],["booked","Appraisal booked","ghost"],["dead","Not interested","ghost"]].map(([o,l,c])=>`<button class="btn ${c}" data-cvo="${o}" data-id="${esc(d.id)}">${l}</button>`).join(""):(clPend===it.id?`<div class="clpend"><b>${esc(CV_LBL[clPendO]||"")}</b><textarea class="clnote" data-clptxt="${esc(it.id)}" rows="2" maxlength="500" placeholder="Notes (optional): goes to the monday item"></textarea><div class="cvb"><button class="btn primary" data-clsave="${esc(it.id)}">Save</button><button class="btn ghost" data-clx="1">Cancel</button></div></div>`:[["spoke","Spoke","ok"],["noanswer","No answer","ghost"],["callback","Call back","ghost"],["booked","Appraisal booked","ghost"],["dead","Not interested","ghost"]].map(([o,l,c])=>`<button class="btn ${c}" data-clo="${o}" data-clid="${esc(it.id)}">${l}</button>`).join("")+`<button class="btn ghost" data-cladd="${esc(it.id)}">Add to database</button>`);
+    const btns=!canWrite?"":ok?(via?"":`<button class="btn ghost" data-clt="${esc(it.id)}">Undo</button>`):d?[["spoke","Spoke","ok"],["noanswer","No answer","ghost"],["callback","Call back","ghost"],["booked","Appraisal booked","ghost"],["dead","Not interested","ghost"]].map(([o,l,c])=>`<button class="btn ${c}" data-cvo="${o}" data-id="${esc(d.id)}">${l}</button>`).join(""):(clPend===it.id?`<div class="clpend"><b>${esc(CV_LBL[clPendO]||"")}</b><textarea class="clnote" data-clptxt="${esc(it.id)}" rows="2" maxlength="500" placeholder="Notes (optional): goes to the monday item"></textarea><div class="cvb"><button class="btn primary" data-clsave="${esc(it.id)}">Save</button><button class="btn ghost" data-clx="1">Cancel</button></div></div>`:[["spoke","Spoke","ok"],["noanswer","No answer","ghost"],["callback","Call back","ghost"],["booked","Appraisal booked","ghost"],["dead","Not interested","ghost"],["sold","Sold / no longer owns","ghost"]].map(([o,l,c])=>`<button class="btn ${c}" data-clo="${o}" data-clid="${esc(it.id)}">${l}</button>`).join("")+`<button class="btn ghost" data-cladd="${esc(it.id)}">Add to database</button>`);
     const noteBox=ok&&!via&&canWrite?`<input type="text" class="clnote" data-clnote="${esc(it.id)}" value="${esc((dticks[it.id]||{}).note||"")}" placeholder="What happened? (optional)" maxlength="300" aria-label="Note">`:"";
     return `<div class="cvr${ok?" done":""}" data-clid="${esc(it.id)}" ${d&&!ok?`data-open="${esc(d.id)}"`:""}><div class="cvw"><b>${ok?"✓ ":""}${esc(it.title||"")}</b>${it.reason?`<span class="sub2">${esc(it.reason)}</span>`:""}${ph?`<span class="cvph">${esc(ph)}</span>`:""}${it.text?`<span class="sub2">${esc(it.text)}</span>`:""}${nt&&(via||!canWrite)?`<span class="sub2">${esc(nt)}</span>`:""}${noteBox}</div><div class="cvb">${tel&&!ok?`<a class="btn primary cvcall" href="tel:${esc(tel)}" data-stop>Call</a>`:""}${btns}</div></div>`}).join("")}</section>`}
 async function clToggle(id,title){if(!db||!canWrite)return;const ref=db.collection("briefticks").doc(id);const was=dticks[id]&&(!dticks[id].date||dticks[id].date===TODAY);
@@ -8139,7 +8139,7 @@ document.addEventListener("click",e=>{if(e.target.closest("#quickNote [data-qnx]
 
 /* Calls tab: tap an outcome → note box first → Save (or Skip) logs it and posts ONE Slack reply with the outcome + your notes */
 let cvMute=false,cvCap=[],cvPend=null,cvBookNote={};
-const CV_LBL={spoke:"Spoke",noanswer:"No answer",callback:"Spoke, calling back",booked:"Appraisal booked",dead:"Not interested"};
+const CV_LBL={spoke:"Spoke",noanswer:"No answer",callback:"Spoke, calling back",booked:"Appraisal booked",dead:"Not interested",sold:"Sold / no longer owns"};
 function cvAsk(d,o,row){cvPend={id:d.id,o,row};document.querySelectorAll("#v-calls .cvr.pend").forEach(r=>r.classList.remove("pend"));row&&row.classList.add("pend");
   let el=$("#quickNote");if(!el){el=document.createElement("div");el.id="quickNote";el.setAttribute("role","dialog");document.body.appendChild(el)}
   const sl=slackRef(d);
@@ -8179,7 +8179,7 @@ async function mqOne(id,q){const ref=db.collection("mondaycalls").doc(id);
     let body="";if(!q.dateOnly){if(!q.postedAt){body=`<p><strong>Call ${esc(when)}</strong> (from Tim's ${q.via==="app"?"app":"dashboard"})</p><p>${esc(q.outcomeTxt||"Called")}</p>`+(q.note?`<p>Call notes: ${esc(q.note)}</p>`:"")}
       else if(q.note&&q.note!==q.postedNote)body=`<p><strong>Call notes ${esc(when)}</strong> (added after the call)</p><p>${esc(q.note)}</p>`}
     if(body)await mcp.callTool("monday.com","create_update",{itemId:+it.id,body});
-    await mcp.callTool("monday.com","change_item_column_values",{boardId:NBT,itemId:+it.id,columnValues:JSON.stringify({[NBT_LASTC]:{date:q.date||TODAY}})});
+    await mcp.callTool("monday.com","change_item_column_values",{boardId:NBT,itemId:+it.id,columnValues:JSON.stringify(Object.assign({[NBT_LASTC]:{date:q.date||TODAY}},q.setLost?{color_mm9t93:{label:q.setLost}}:{}))});
     const done=Object.assign({},q,{state:"done",itemId:it.id,madeItem:!!(q.madeItem||it.made),postedNote:q.note||"",postedAt:new Date().toISOString(),err:""});await ref.set(done);mq[id]=done;return true}
   catch(e){const er=(e&&e.code?mcpErr(e,"monday.com"):(e&&e.message)||"error");try{await ref.update({state:"error",err:String(er).slice(0,200),errAt:new Date().toISOString()})}catch(x){}return false}}
 async function mqRun(){if(mqBusy||!mcp||!db||!canWrite)return;mqBusy=true;let n=0,bad=0;
@@ -8193,7 +8193,7 @@ async function clOutcome(id,o,note){if(!db||!canWrite)return;const it=clItems().
   const doc={at:new Date().toISOString(),note:[CV_LBL[o],note].filter(Boolean).join(": "),title:it.title||"",date:TODAY,slot:"morning",by:"tim",via:"outcome",outcome:o};
   try{await db.collection("briefticks").doc(id).set(doc);dticks[id]=doc;
     await prBump("calls",1);if(o!=="noanswer")await prBump("convos",1);if(o==="booked")await prBump("appraisals",1);
-    const q=mqFromCl(id,note);if(q)await mqPut(id,Object.assign(q,{outcome:o,outcomeTxt:NBT_OUT_TXT[o]||CV_LBL[o]||"Called",note,via:mcp?"dashboard":"app"}));
+    const q=mqFromCl(id,note);if(q)await mqPut(id,Object.assign(q,{outcome:o,outcomeTxt:NBT_OUT_TXT[o]||CV_LBL[o]||"Called",note,via:mcp?"dashboard":"app"},o==="sold"?{setLost:"Sold by Other Agency"}:{}));
     toast(`${CV_LBL[o]} logged${note?" with notes":""} · goes to monday`)}catch(e){toast("Couldn't save. Try again.")}}
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-clo],[data-clsave],[data-clx]");if(!b)return;e.stopPropagation();e.preventDefault();
   if(b.dataset.clx!==undefined){clPend="";clPendO="";try{renderCallsView()}catch(x){}return}
@@ -8223,7 +8223,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKe
 /* ===== v108 Burnie's #bdm-leads leads → monday "Generic AI Leads", and outcomes/notes keep the item current ===== */
 const NBT_AI_GROUP="group_mm82jcef";
 const NBT_OUTCOME={noanswer:"Attempted contact - Left VM",callback:"Follow Up",spoke:"Follow Up",dead:"Not proceeding",booked:"Appraisal Prep"};
-const NBT_OUT_TXT={noanswer:"Called, no answer",callback:"Spoke to them, calling back",spoke:"Spoke to them",dead:"Called, not interested"};
+const NBT_OUT_TXT={noanswer:"Called, no answer",callback:"Spoke to them, calling back",spoke:"Spoke to them",dead:"Called, not interested",sold:"Spoke to them: property sold, no longer owns it. Lost Reason set to Sold by Other Agency, off the call list"};
 async function nbtSetStatus(d,label){const item=nbtItem(d);if(!item||!mcp||!label)return "";
   try{await mcp.callTool("monday.com","change_item_column_values",{boardId:NBT,itemId:+item,columnValues:JSON.stringify({[NBT_STATUS]:{label}})});return " · monday: "+label}catch(e){return ". monday status not updated: "+mcpErr(e,"monday.com")}}
 function aiLeadStatus(d){const lc=(d.leadCall||{}).status;return d.lost||lc==="dead"?"Not proceeding":lc==="noanswer"?"Attempted contact - Left VM":lc==="callback"?"Follow Up":lc==="booked"?"Appraisal Prep":"Initial Contact"}
