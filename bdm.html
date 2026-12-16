@@ -8061,7 +8061,9 @@ function callLists(){const seen=new Set((typeof clDealIds==="function"?clDealIds
   L.push({k:"prop",t:"Proposals to chase",s:"Sent 3+ days ago, no answer yet",l:pf.map(d=>({d,why:`Proposal sent ${fmtD(d.proposalDate)} · ${daysBetween(d.proposalDate,TODAY)} days`}))});
   const tk=(typeof tasks!=="undefined"?tasks:[]).filter(t=>(t.status==="open")&&!cvDone.has("t:"+t.id)&&!(t.dealId&&cvDone.has(t.dealId))&&t.due&&t.due<=TODAY&&(t.phone||/\b(call|ring|phone)\b/i.test(t.text||"")));
   if(tk.length)L.push({k:"tasks",t:"Calls on your to-do list",s:"From your Today list",l:tk.map(t=>({t,d:t.dealId?deals.find(x=>x.id===t.dealId):null,why:t.person?t.text:"From your to-do list"}))});
-  return L}
+  /* v197 (Tim, 16 Dec): the Calls tab shows only today's call list (proposal/MA follow-ups + lost landlords); no Burnie, new-lead, call-in, call-back or to-do groups */
+  return L.filter(g=>CV_KEEP.has(g.k))}
+const CV_KEEP=new Set([]);
 function cvNotes(d){if(!d)return"";const out=[];const n=String(d.notes||"").trim();
   const ac=actsFor(d.id).filter(a=>String(a.text||"").trim()&&!/^(Spoke to them|No answer|Called)$/i.test(String(a.text).trim())&&a.type!=="stage").sort((a,b)=>String(b.at||"").localeCompare(String(a.at||""))).slice(0,4);
   if(!n&&!ac.length)return"";const li=ac.map(a=>`<li><span class="cvnd">${esc(a.at?fmtD(localDay(a.at)):"")}</span> ${esc(String(a.text).trim())}</li>`).join("");
