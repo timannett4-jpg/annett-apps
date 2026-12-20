@@ -1,15 +1,19 @@
 {
- "checked": "2026-11-15",
+ "checked": "2026-12-20",
  "items": [
   {
    "do": "Ask your GP whether a flu shot before you go is worthwhile for all five.",
    "k": "flu",
    "lv": "act",
-   "s": "You travel at the peak. In Europe the flu season usually starts between mid-November and mid-December and peaks in January or February.",
+   "s": "Flu is rising across the EU. ECDC's 14 December 2026 update has 15 countries with more than 10% of flu tests positive, and says it is too early to predict how severe the season will be. COVID-19 remains elevated.",
    "src": [
     [
-     "WHO Europe",
-     "https://www.who.int/europe/news/item/23-10-2026-get-ready-for-this-year-s-influenza-season--vaccination-is-key"
+     "ECDC, 14 Dec",
+     "https://www.ecdc.europa.eu/en/news-events/ecdc-urges-preventive-measures-flu-and-other-respiratory-viruses-spread-across-europe"
+    ],
+    [
+     "ECDC week 49 overview",
+     "https://www.ecdc.europa.eu/en/public-health-events/2023-irv-00007/2026-12-14"
     ]
    ],
    "t": "Flu and winter viruses",
@@ -51,7 +55,7 @@
    "do": "Nothing to do. You may meet health screening at Dubai airport.",
    "k": "ebola",
    "lv": "know",
-   "s": "A large outbreak in the Democratic Republic of Congo: 11,197 confirmed cases by 12 November. The EU's disease agency rates the risk in Europe as very low. Its 16 October report lists the United Arab Emirates and Italy among countries with entry restrictions or screening.",
+   "s": "Outbreak in the Democratic Republic of Congo: 13,392 confirmed cases and 6,710 deaths by 16 December. The EU's disease agency rates the risk in Europe as very low. Its 16 October report lists the UAE and Italy among countries with entry restrictions or screening.",
    "src": [
     [
      "ECDC",
