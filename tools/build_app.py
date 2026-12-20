@@ -3,7 +3,7 @@ usage: python3 tools/build_app.py <app> <saved artifact index.html>
 apps: europe, bdm, laura, farm, peptide, family, mealplan, hockey, usa. Writes <app>.html in the repo root.
 Only the page is rebuilt; manifests, icons, claude-shim.js and the service workers stay as they are.
 Used by the scheduled "Apps auto-update" task."""
-import sys, re, os
+import sys, re, os, json
 APPS = {"europe": "Europe", "bdm": "BDM", "laura": "Laura's Desk", "farm": "Home Paddock", "peptide": "Peptides", "family": "Family", "mealplan": "Meals", "usa": "USA 2027"}
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -166,9 +166,27 @@ def inject(s, app, short):
     i = s.lower().index('</head>')
     return s[:i] + tags + s[i:]
 
+def europe_public(s):
+    """This site is public, and the Claude dashboard is private. Leave out of the Europe page
+    what must stay private: the UK ETA reference numbers, and the dates the ETAs run to
+    (an ETA ends with its passport). Tim's choice, 20 Dec 2026. The build stops if a number is left."""
+    m = re.search(r'(<script id="tripdata" type="application/json">)(.*?)(</script>)', s, re.S)
+    d = json.loads(m.group(2))
+    d['sos']['refs'] = [r for r in d['sos']['refs'] if not r['k'].startswith('UK ETA')]
+    for job in d['before']:
+        if job['id'] == 'eta':
+            job['why'] = re.sub(r' \((?:valid )?to \d{1,2} [A-Z][a-z]{2} \d{4}\)', '', job['why'])
+    out = json.dumps(d, ensure_ascii=False, separators=(',', ':'))
+    s = s[:m.start(2)] + out + s[m.end(2):]
+    if '</script' in out or re.search(r'\b\d{4}-\d{4}-\d{4}-\d{4}\b', s):
+        sys.exit('europe: an ETA reference number is still in the page - not written')
+    return s
+
 if __name__ == '__main__':
     app, src = sys.argv[1], sys.argv[2]
     s = open(src, encoding='utf8').read()
+    if app == 'europe':
+        s = europe_public(s)
     html = hockey(s) if app == 'hockey' else inject(s, app, APPS[app]) if app == 'usa' else generic(s, app, APPS[app])
     out = os.path.join(ROOT, app + '.html')
     open(out, 'w', encoding='utf8').write(html)
