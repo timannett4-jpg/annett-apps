@@ -6220,7 +6220,7 @@ function kmLogText(){const p=kmPeriod(kmOff);const days=kmBuild(p)||[];const L=[
   days.forEach(d=>{let s=0,gp=0;const body=d.trips.map(t=>{if(t.dist)s+=t.dist.km;else{gp++;miss++}return `   ${t.travel?t.what:"Office to "+t.place+" and return"}   ${t.dist?t.dist.km.toFixed(1)+" km":"[not measured]"}`});g+=s;
     L.push(new Date(d.dt+"T00:00:00").toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"})+(gp?`   [${gp} not measured]`:`   ${s.toFixed(1)} km`));L.push(...body,"")});
   L.push(`TOTAL FOR THE FORTNIGHT   ${g.toFixed(1)} km${miss?`   (incomplete – ${miss} still to measure)`:""}`);return L.join("\n")}
-async function kmSave(key,place,km){if(!db||!canWrite)return;try{await db.collection("kmplaces").doc(key.replace(/[\/\s]+/g,"-").slice(0,120)||"x").set({key,place,km:+km,updatedAt:new Date().toISOString()});}catch{toast("Couldn't save that distance")}}
+async function kmSave(key,place,km){if(!db||!canWrite)return;try{await db.collection("kmplaces").doc(key.replace(/\|/g,"~").replace(/[\/\s]+/g,"-").replace(/[^A-Za-z0-9_\-.~:@+]/g,"-").slice(0,140)||"x").set({key,place,km:+km,updatedAt:new Date().toISOString()});}catch{toast("Couldn't save that distance")}}
 document.addEventListener("change",e=>{const i=e.target.closest("[data-kmset]");if(!i)return;const v=parseFloat(i.value);if(!(v>0))return;const k=i.dataset.kmset;kmPlaces[k]={km:v,place:i.dataset.place};kmSave(k,i.dataset.place,v);toast("Saved for every future claim");renderKmc()});
 document.addEventListener("click",async e=>{const b=e.target.closest("#kmPrev,#kmNext,#kmCopy,[data-kmopen],[data-kmedit]");if(!b)return;
   if(b.dataset.kmopen!==undefined){e.preventDefault();openKmc();return}
@@ -7224,7 +7224,7 @@ document.addEventListener("click",async e=>{const b=e.target.closest("[data-wdon
   const rest=l.filter(x=>!add.some(a=>a.d.id===x.d.id));return add.concat(rest).slice(0,5)}catch(e){return l}}}
 /* M2 signed authority spotter */
 let spotList=[],spotAt=0,spotBusy=false;let spotDis={};try{spotDis=JSON.parse(localStorage.getItem("spotDis")||"{}")}catch{}
-const streetKey=a=>{const s=splitAddr(a).street.toLowerCase().replace(/^(unit|lot|shop)\s+/,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();const m=/^((?:\d+[a-z]? )?\d+[a-z]?) ([a-z]+)/.exec(s);return m?m[1]+" "+m[2]:""};
+const streetKey=a=>{a=String(a||"").replace(/\(.*?\)/g,"").replace(/^\s*(?:lot|unit)\s*\d+[a-z]?\s*,\s*(?=\d)/i,"");/* Tim, 22 Dec: "Lot 916, 4 Sunish St" must match "4 Sunish St" */const s=splitAddr(a).street.toLowerCase().replace(/^(unit|lot|shop)\s+/,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();const m=/^((?:\d+[a-z]? )?\d+[a-z]?) ([a-z]+)/.exec(s);return m?m[1]+" "+m[2]:""};
 async function loadSpot(force){if(!mcp||!canWrite||spotBusy)return;if(!force&&Date.now()-spotAt<1800000)return;spotBusy=true;
   const cand=deals.filter(d=>notRowan(d)&&!d.lost&&!d.archived&&!d.mergedInto&&!d.signedDate&&d.address).map(d=>({d,k:streetKey(d.address)})).filter(x=>x.k);
   try{const r=await mcp.callTool("Gmail","search_threads",{query:`newer_than:21d -in:sent -in:draft ((from:formslive.com.au "all parties have signed") OR ((docusign OR "fully signed" OR "fully executed" OR completed) ("management authority" OR "managing authority" OR "management agreement" OR "agency agreement")))`,pageSize:40});
@@ -10570,13 +10570,14 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(renderChart
     const raw=String(ev.location||"")+"\n"+stripHtml(ev.description||"");const out=[],seen=new Set();
     raw.split(/\n|;|•|→|\|/).forEach(line=>{let l=line.replace(/\s+/g," ").trim().replace(/^\d{1,2}[.)]\s+(?=\d)/,"").replace(/^(?:approx\.?\s*|~\s*)?\d{1,2}(?:[:.]\d{2}(?:\s*\/\s*\d{1,2}(?:[:.]\d{2})?)?\s*(?:am|pm)?\s*(?:ish)?|\s*(?:am|pm)\s*(?:ish)?|\s*ish)\s*[-–—:]+\s*(?=(?:lots?\s*)?\d)/i,"").replace(/\bK\.?\s?Flat\b/i,"Kangaroo Flat").replace(/\bG\.?\s?(?:Square|Sq)\b/i,"Golden Square");
       if(!STOP_RE.test(l)||/^\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(l)||/^\d{4}\b/.test(l))return;
-      l=l.split(/\s+[-–—]\s+|\s*\(/)[0].replace(/[,.\s]+$/,"").trim().slice(0,80);
+      l=l.split(/\s+[-–—]\s+|\s*\(/)[0].replace(/\s+@?\s*\d{1,2}[:.]\d{2}\s*(?:am|pm)?\s*$/i,"").replace(/[,.\s]+$/,"").trim().slice(0,80);
       const k=kmKey(l);if(!k||seen.has(k))return;seen.add(k);out.push(l)});
     return out}
   const OFFICE_RUN=/^\s*office to\s+.+\s+to\s+.+/i;const isCaravan=ev=>/caravan/i.test(String(ev.summary||""))||OFFICE_RUN.test(stripHtml(ev.description||"").replace(/\s+/g," ").trim());
   const _trip=kmTripOf;
   kmTripOf=function(ev){const s=ev.start&&ev.start.dateTime;if(!s||ev.status==="cancelled"||(ev.attendees||[]).some(a=>a.self&&a.responseStatus==="declined"))return null;
     if(isCaravan(ev)){const stops=kmStops(ev);if(!stops.length){const dt=String(s).slice(0,10);const twin=Object.values(kmEv).some(a=>Array.isArray(a)&&a.some(o=>o!==ev&&o&&o.start&&String(o.start.dateTime||"").slice(0,10)===dt&&o.status!=="cancelled"&&isCaravan(o)&&kmStops(o).length&&!(o.attendees||[]).some(x=>x.self&&x.responseStatus==="declined")));if(twin)return null}return {place:stops.length?stops.join(" → "):"Caravan (no addresses in the calendar entry)",stops,what:String(ev.summary||"Caravan"),caravan:true}}
+    if(/physio/i.test(String(ev.summary||"")+" "+String(ev.location||"")))return null;/* physio appointments are personal, never a work trip */
     const r=_trip(ev);/* Tim, 7 Dec: never claim trips to The Drawing Room (auctions, events) */if(r&&(r.auction||/drawing room/i.test(String(r.place||""))))return null;return r};
   const routeMaps=stops=>{const o=encodeURIComponent(KM_OFFICE);return `https://www.google.com/maps/dir/?api=1&origin=${o}&destination=${o}&waypoints=${encodeURIComponent(stops.join("|"))}&travelmode=driving`};
   const tripKey=t=>t.stops&&t.stops.length?"route:"+t.stops.map(kmKey).join("|"):kmKey(t.place);
