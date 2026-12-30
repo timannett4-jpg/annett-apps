@@ -1,5 +1,5 @@
 {
- "checked": "2026-12-29T18:31:24Z",
+ "checked": "2026-12-30T18:31:18Z",
  "days": {
   "2026-12-29": {
    "place": "Melbourne Airport",
@@ -17,6 +17,15 @@
    "src": "Met Office",
    "at": "2026-12-29T18:31:24Z",
    "rain": 30
+  },
+  "2026-12-31": {
+   "place": "London",
+   "hi": 7.8,
+   "lo": 3.3,
+   "sky": "Partly sunny, a shower",
+   "src": "AccuWeather",
+   "at": "2026-12-30T18:31:18Z",
+   "rain": 55
   }
  }
 }
