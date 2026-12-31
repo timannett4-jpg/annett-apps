@@ -1,14 +1,6 @@
 {
- "checked": "2026-12-30T18:31:18Z",
+ "checked": "2026-12-31T18:26:04Z",
  "days": {
-  "2026-12-29": {
-   "place": "Melbourne Airport",
-   "hi": 41.0,
-   "lo": 24.0,
-   "sky": "Late cool change, windy",
-   "src": "WillyWeather",
-   "at": "2026-12-28T07:56:21Z"
-  },
   "2026-12-30": {
    "place": "London",
    "hi": 10.0,
@@ -26,6 +18,15 @@
    "src": "AccuWeather",
    "at": "2026-12-30T18:31:18Z",
    "rain": 55
+  },
+  "2027-01-01": {
+   "place": "London",
+   "hi": 5.0,
+   "lo": 1.0,
+   "sky": "Heavy rain",
+   "src": "Met Office",
+   "at": "2026-12-31T18:26:04Z",
+   "rain": 90
   }
  }
 }
