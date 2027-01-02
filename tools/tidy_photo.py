@@ -2,8 +2,11 @@
 """Light tidy for a family photo. Never crops, never removes anything, never redraws.
 Fixes exposure, flat contrast, mild colour casts, slightly dull colour, and adds a little crispness.
 Keeps the EXIF (date taken, location) and the colour profile. Writes a JPEG.
-Usage: tidy.py <in> <out>   -> prints one JSON line with what it did."""
-import sys, json, io
+Usage: tidy_photo.py <in> <out>   -> prints one JSON line with what it did, and when the photo was taken.
+       tidy_photo.py --date <in>  -> prints only when it was taken (nothing is written).
+"taken" is the camera's own date and time. "folder" is the trip day it belongs to ("Day 04"), counting
+anything before 4am as the night before; null when the photo carries no date or falls outside the trip."""
+import sys, json, io, datetime
 import numpy as np
 from PIL import Image, ImageOps, ImageFilter
 try:
@@ -18,8 +21,21 @@ def sharpness(img):
     lap=(-4*g[1:-1,1:-1]+g[:-2,1:-1]+g[2:,1:-1]+g[1:-1,:-2]+g[1:-1,2:])
     return float(lap.var())
 
+TRIP_START=datetime.date(2026,12,29); TRIP_DAYS=46
+
+def when(im):
+    """Date taken from the photo itself: {'taken': 'YYYY-MM-DD HH:MM:SS' or None, 'folder': 'Day NN' or None}."""
+    try:
+        e=im.getexif().get_ifd(0x8769)
+        raw=e.get(0x9003) or e.get(0x9004)
+        t=datetime.datetime.strptime(str(raw).strip()[:19],'%Y:%m:%d %H:%M:%S')
+    except Exception:
+        return {'taken':None,'folder':None}
+    n=((t-datetime.timedelta(hours=4)).date()-TRIP_START).days+1
+    return {'taken':t.strftime('%Y-%m-%d %H:%M:%S'),'folder':('Day %02d'%n) if 1<=n<=TRIP_DAYS else None}
+
 def tidy(src,dst):
-    im=Image.open(src); exif=im.info.get('exif'); icc=im.info.get('icc_profile')
+    im=Image.open(src); exif=im.info.get('exif'); icc=im.info.get('icc_profile'); w=when(im)
     im=ImageOps.exif_transpose(im)            # turn it the right way up, and keep it that way
     exif=im.info.get('exif',exif)             # the same EXIF with the sideways flag cleared
     im=im.convert('RGB'); did=[]
@@ -66,7 +82,8 @@ def tidy(src,dst):
         o.save(dst,'JPEG',quality=q,**kw)
         if os.path.getsize(dst)<7_000_000: break
     out=o
-    return {'w':out.width,'h':out.height,'bytes':os.path.getsize(dst),'did':did,'soft':sh<12}
+    return {'w':out.width,'h':out.height,'bytes':os.path.getsize(dst),'did':did,'soft':sh<12,**w}
 
 if __name__=='__main__':
-    print(json.dumps(tidy(sys.argv[1],sys.argv[2])))
+    if sys.argv[1]=='--date': print(json.dumps(when(Image.open(sys.argv[2]))))
+    else: print(json.dumps(tidy(sys.argv[1],sys.argv[2])))
